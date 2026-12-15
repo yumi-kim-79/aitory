@@ -97,3 +97,15 @@ export const OVERALL_WEIGHT = { a: 0.7, b: 0.3 };
 
 // 비용 추정에 쓰는 단가 (USD, 100만 토큰당). 실제 청구서와 다르면 여기만 고친다.
 export const COST = { inputPerMTok: 3, outputPerMTok: 15, krwPerUsd: 1400 };
+
+/**
+ * 키워드 등급. 포화율(월 발행량 / 월 검색량)이 낮을수록, 검색량이 어느 정도 있을수록 좋다.
+ * 기준 숫자는 우리가 정한 것이라 30편쯤 써 본 뒤 실제 유입과 견주어 고친다.
+ */
+export function keywordGrade(total: number | null, saturation: number | null): { grade: string; nature: string } {
+  if (total == null || saturation == null) return { grade: "–", nature: "자료 부족" };
+  if (total < 100) return { grade: "D", nature: "찾는 사람이 적음" };
+  const g = saturation < 1 ? (total >= 1000 ? "S" : "A") : saturation < 3 ? "A" : saturation < 10 ? "B+" : saturation < 30 ? "B" : saturation < 60 ? "C" : "D";
+  const nature = saturation < 3 ? "빈틈" : saturation < 30 ? "보통" : "경쟁 치열";
+  return { grade: g, nature };
+}

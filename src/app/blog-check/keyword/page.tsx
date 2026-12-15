@@ -2,12 +2,60 @@
 
 import { useEffect, useState } from "react";
 import { btnCls, Card, Empty, inputCls, useApi, C } from "@/components/blog-check/ui";
-import type { KeywordGap } from "@/lib/blog-check/naver";
+import type { KeywordDetail, KeywordGap } from "@/lib/blog-check/naver";
 
 type Row = KeywordGap | { keyword: string; error: string };
 const verdictColor = (v: string) => (v.startsWith("1순위") ? C.good : v.startsWith("경쟁") ? C.bad : v.startsWith("빈틈") ? C.cyan : C.dim);
 
-function Table({ rows }: { rows: Row[] }) {
+const gradeColor = (g: string) => (g === "S" || g === "A" ? C.good : g.startsWith("B") ? C.cyan : g === "C" ? C.warn : g === "D" ? C.bad : C.dim);
+const Stat = ({ label, value, sub, color }: { label: string; value: string; sub?: string; color?: string }) => (
+  <div className="rounded-xl bg-[#0f1620] px-4 py-3"><p className="text-xs text-[#8a99ad]">{label}</p><p className="mt-1 text-2xl font-bold" style={{ color: color || "#eef4fb" }}>{value}</p>{sub && <p className="text-[11px] text-[#56657a]">{sub}</p>}</div>
+);
+
+function Detail({ d, onPick }: { d: KeywordDetail; onPick: (k: string) => void }) {
+  const W = 720, H = 200, L = 30, B = 26, T = 10;
+  const n = d.monthly.length, bw = n ? (W - L - 8) / n : 0;
+  const num = (v: number | null) => (v == null ? "–" : v.toLocaleString());
+  return (
+    <Card title={<>{d.keyword} <span className="ml-1 text-xs font-normal text-[#8a99ad]">자세히 보기</span></>}>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Stat label="키워드 등급" value={d.grade} color={gradeColor(d.grade)} />
+        <Stat label="포화율" value={d.saturation == null ? "–" : `${d.saturation}%`} sub="월 발행량 ÷ 월 검색량" />
+        <Stat label="성장률" value={d.growth == null ? "–" : `${d.growth > 0 ? "+" : ""}${d.growth}%`} sub="지난달과 그 전달 비교" color={d.growth == null ? undefined : d.growth >= 0 ? C.good : C.bad} />
+        <Stat label="성격" value={d.nature} color={d.nature === "빈틈" ? C.good : d.nature === "경쟁 치열" ? C.bad : undefined} />
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Stat label="월간 검색량 (PC)" value={num(d.pc)} />
+        <Stat label="월간 검색량 (모바일)" value={num(d.mobile)} />
+        <Stat label="월간 검색량 (합계)" value={num(d.total)} />
+        <Stat label="월간 블로그 발행량" value={num(d.monthlyPosts)} sub={d.postsEstimated ? "최신 100건의 속도로 어림" : "최근 30일"} />
+      </div>
+      <p className="mb-1 mt-5 text-sm font-bold text-[#eef4fb]">월별 검색량 추이 (최근 2년)</p>
+      {n < 2 ? <Empty>검색어트렌드 자료가 없습니다.</Empty> : (
+        <svg viewBox={`0 0 ${W} ${H}`} style={{ width: "100%" }} role="img" aria-label="월별 상대 검색량">
+          {[0, 50, 100].map((v) => { const y = H - B - (v / 100) * (H - B - T); return <g key={v}><line x1={L} x2={W - 8} y1={y} y2={y} stroke="rgba(138,153,173,0.18)" /><text x={L - 6} y={y + 4} textAnchor="end" fontSize="11" fill="#8a99ad">{v}</text></g>; })}
+          {d.monthly.map((m, i) => { const h = (m.ratio / 100) * (H - B - T); return <g key={m.period}><rect x={L + i * bw + bw * 0.15} y={H - B - h} width={bw * 0.7} height={Math.max(1, h)} rx="2" fill="#22d3ee" opacity={i === n - 1 ? 1 : 0.6}><title>{m.period.slice(0, 7)} · {Math.round(m.ratio)}</title></rect>{(i % 3 === 0 || i === n - 1) && <text x={L + i * bw + bw / 2} y={H - 8} textAnchor="middle" fontSize="10" fill="#8a99ad">{m.period.slice(2, 4)}.{Number(m.period.slice(5, 7))}</text>}</g>; })}
+        </svg>
+      )}
+      <p className="mt-1 text-xs text-[#56657a]">세로축은 실제 횟수가 아니라 상대값입니다. 가장 많이 찾은 달이 100입니다.</p>
+      {d.related.length > 0 && (
+        <>
+          <p className="mb-1 mt-5 text-sm font-bold text-[#eef4fb]">연관 검색어 (검색량 많은 순)</p>
+          <div className="overflow-x-auto"><table className="w-full min-w-[520px] text-sm">
+            <thead><tr className="border-b border-[rgba(138,153,173,0.18)] text-left text-xs text-[#8a99ad]"><th className="py-2 font-medium">검색어</th><th className="px-2 text-right font-medium">PC</th><th className="px-2 text-right font-medium">모바일</th><th className="px-2 text-right font-medium">합계</th><th /></tr></thead>
+            <tbody>{d.related.map((r) => (
+              <tr key={r.keyword} className="border-b border-[rgba(138,153,173,0.1)] tabular-nums"><td className="py-2 text-[#eef4fb]">{r.keyword}</td><td className="px-2 text-right text-[#8a99ad]">{r.pc.toLocaleString()}</td><td className="px-2 text-right text-[#8a99ad]">{r.mobile.toLocaleString()}</td><td className="px-2 text-right text-[#eef4fb]">{r.total.toLocaleString()}</td>
+                <td className="pl-2 text-right"><button type="button" className="whitespace-nowrap font-semibold text-[#22d3ee]" onClick={() => onPick(r.keyword)}>자세히</button></td></tr>
+            ))}</tbody></table></div>
+        </>
+      )}
+      {d.notes.map((x) => <p key={x} className="mt-3 text-xs text-[#fbbf24]">{x}</p>)}
+      <p className="mt-3 text-xs text-[#56657a]">등급은 포화율과 검색량으로 우리가 정한 기준입니다. 포화율 3% 미만은 빈틈, 30% 이상은 경쟁 치열로 봅니다. 카페 발행량과 실제 유입 여부는 포함하지 않습니다.</p>
+    </Card>
+  );
+}
+
+function Table({ rows, onPick }: { rows: Row[]; onPick: (k: string) => void }) {
   return (
     <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-sm">
       <thead><tr className="border-b border-[rgba(138,153,173,0.18)] text-left text-xs text-[#8a99ad]">
@@ -16,7 +64,7 @@ function Table({ rows }: { rows: Row[] }) {
         <tr key={i} className="border-b border-[rgba(138,153,173,0.1)]"><td className="py-2.5 text-[#eef4fb]">{r.keyword}</td><td colSpan={7} className="px-2 text-[#fb7185]">{r.error}</td></tr>
       ) : (
         <tr key={i} className="border-b border-[rgba(138,153,173,0.1)]">
-          <td className="py-2.5 font-semibold text-[#eef4fb]">{r.keyword}</td>
+          <td className="py-2.5 font-semibold text-[#eef4fb]"><button type="button" className="text-left hover:text-[#22d3ee]" title="자세히 보기" onClick={() => onPick(r.keyword)}>{r.keyword} <span className="text-xs font-normal text-[#22d3ee]">자세히</span></button></td>
           <td className="px-2 font-bold" style={{ color: verdictColor(r.verdict) }}>{r.verdict}{r.refreshNote && <span className="block text-xs font-normal text-[#fbbf24]">{r.refreshNote}</span>}</td>
           <td className="px-2 text-right tabular-nums text-[#eef4fb]">{r.match30d}</td>
           <td className="px-2 text-right tabular-nums text-[#eef4fb]">{r.match7d}</td>
@@ -37,6 +85,18 @@ export default function KeywordPage() {
   const [ready, setReady] = useState<{ search: boolean; ad: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [detail, setDetail] = useState<KeywordDetail | null>(null);
+  const [dBusy, setDBusy] = useState("");
+  const pick = async (k: string) => {
+    setDBusy(k); setError("");
+    try {
+      const r = await api("/api/blog-check/keyword/detail", { body: { keyword: k } });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || "자세히 보기에 실패했습니다.");
+      setDetail(j);
+      setTimeout(() => document.getElementById("kw-detail")?.scrollIntoView({ behavior: "smooth" }), 50);
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setDBusy(""); }
+  };
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get("q");
@@ -51,6 +111,9 @@ export default function KeywordPage() {
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || "조회에 실패했습니다.");
       setRows(j.results);
+      // 한 개만 넣었으면 자세히 보기까지 바로 연다
+      const one = text.split("\n").map((x) => x.trim()).filter(Boolean);
+      if (one.length === 1) pick(one[0]);
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   };
 
@@ -66,9 +129,11 @@ export default function KeywordPage() {
       </form>
       {error && <p className="mt-3 rounded-xl bg-[rgba(251,113,133,0.12)] px-4 py-3 text-sm text-[#fb7185]">{error}</p>}
       <div className="mt-6 space-y-5">
-        <Card title="결과">{rows.length ? <Table rows={rows} /> : <Empty>검색어를 넣고 분석하면 판정이 나옵니다.</Empty>}
+        {dBusy && <p className="text-sm text-[#8a99ad]">{dBusy} 자세히 보는 중…</p>}
+        {detail && <div id="kw-detail" className="scroll-mt-20"><Detail d={detail} onPick={pick} /></div>}
+        <Card title="결과">{rows.length ? <Table rows={rows} onPick={pick} /> : <Empty>검색어를 넣고 분석하면 판정이 나옵니다.</Empty>}
           <p className="mt-3 text-xs text-[#56657a]">빈틈: 최근 30일 제목 일치 3편 이하. 경쟁 셈: 30일 10편 이상 또는 7일 10편 이상. 수요 있음: 월간 검색수 500 이상 또는 24시간 뉴스 5건 이상.</p></Card>
-        {history.length > 0 && <Card title="조회 기록"><Table rows={history} /></Card>}
+        {history.length > 0 && <Card title="조회 기록"><Table rows={history} onPick={pick} /></Card>}
       </div>
     </div>
   );

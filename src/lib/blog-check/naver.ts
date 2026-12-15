@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase-admin";
+import { keywordGrade } from "./rubric";
 
 const HUB = "https://naverapihub.apigw.ntruss.com/search/v1";
 export const DAILY_SEARCH_LIMIT = 2000;
@@ -60,9 +61,10 @@ export async function naverSearch(kind: "blog" | "news", query: string, sort: "s
   return (data.items || []).map((it) => ({ ...it, title: strip(it.title), description: strip(it.description) }));
 }
 
-/** 검색광고 API keywordstool: 월간 검색수(PC+모바일). 값이 "< 10"이면 5로 본다. */
-export async function monthlyVolume(keyword: string): Promise<number | null> {
-  if (!naverAdReady()) return null;
+export interface AdKeyword { keyword: string; pc: number; mobile: number; total: number }
+
+/** 검색광고 API keywordstool: 넣은 검색어와 연관 검색어의 월간 검색수(PC, 모바일). 값이 "< 10"이면 5로 본다. */
+export async function adKeywords(keyword: string): Promise<AdKeyword[]> {
   const ts = String(Date.now());
   const path = "/keywordstool";
   const sig = crypto.createHmac("sha256", process.env.NAVER_AD_SECRET_KEY!).update(`${ts}.GET.${path}`).digest("base64");
@@ -79,10 +81,15 @@ export async function monthlyVolume(keyword: string): Promise<number | null> {
   await bumpUsage("naverAd");
   if (!res.ok) throw new Error(`검색광고 API 오류 (${res.status})`);
   const data = (await res.json()) as { keywordList?: { relKeyword: string; monthlyPcQcCnt: number | string; monthlyMobileQcCnt: number | string }[] };
-  const row = (data.keywordList || []).find((k) => k.relKeyword.replace(/\s/g, "").toLowerCase() === hint.toLowerCase());
-  if (!row) return 0;
   const n = (v: number | string) => (typeof v === "number" ? v : /</.test(v) ? 5 : Number(String(v).replace(/[^0-9]/g, "")) || 0);
-  return n(row.monthlyPcQcCnt) + n(row.monthlyMobileQcCnt);
+  return (data.keywordList || []).map((k) => ({ keyword: k.relKeyword, pc: n(k.monthlyPcQcCnt), mobile: n(k.monthlyMobileQcCnt), total: n(k.monthlyPcQcCnt) + n(k.monthlyMobileQcCnt) }));
+}
+
+/** 월간 검색수(PC+모바일). 검색광고 키가 없으면 null. */
+export async function monthlyVolume(keyword: string): Promise<number | null> {
+  if (!naverAdReady()) return null;
+  const hint = keyword.replace(/\s/g, "").toLowerCase();
+  return (await adKeywords(keyword)).find((k) => k.keyword.replace(/\s/g, "").toLowerCase() === hint)?.total ?? 0;
 }
 
 export interface KeywordGap {
@@ -132,7 +139,7 @@ export async function keywordGap(keyword: string, now = Date.now()): Promise<Key
 export interface TrendSeries { title: string; data: { period: string; ratio: number }[] }
 
 /** 데이터랩 검색어트렌드 (API HUB). 검색어는 최대 5개, 각 검색어의 상대 검색량(최고 100)을 돌려준다. */
-export async function searchTrend(keywords: string[], days = 90): Promise<TrendSeries[]> {
+export async function searchTrend(keywords: string[], days = 90, unit?: "date" | "week" | "month"): Promise<TrendSeries[]> {
   if (!naverSearchReady()) throw new Error("네이버 검색 API 키가 설정되지 않았습니다.");
   const end = new Date(Date.now() + 9 * 3600000 - 86400000);
   const start = new Date(end.getTime() - days * 86400000);
@@ -146,7 +153,7 @@ export async function searchTrend(keywords: string[], days = 90): Promise<TrendS
     body: JSON.stringify({
       startDate: start.toISOString().slice(0, 10),
       endDate: end.toISOString().slice(0, 10),
-      timeUnit: days > 120 ? "week" : "date",
+      timeUnit: unit || (days > 120 ? "week" : "date"),
       keywordGroups: keywords.slice(0, 5).map((k) => ({ groupName: k, keywords: [k] })),
     }),
     cache: "no-store",
@@ -159,4 +166,54 @@ export async function searchTrend(keywords: string[], days = 90): Promise<TrendS
   }
   const data = (await res.json()) as { results?: { title: string; data: { period: string; ratio: number }[] }[] };
   return (data.results || []).map((r) => ({ title: r.title, data: r.data || [] }));
+}
+
+export interface KeywordDetail {
+  keyword: string;
+  pc: number | null; mobile: number | null; total: number | null;
+  /** 최근 30일 블로그 발행량. 최신 글 100건이 30일을 채우지 못하면 하루 평균으로 어림한다. */
+  monthlyPosts: number | null; postsEstimated: boolean;
+  /** 포화율(%) = 월 발행량 / 월 검색량 */
+  saturation: number | null;
+  /** 지난달 검색량이 그 전달보다 얼마나 늘었나(%) */
+  growth: number | null;
+  grade: string; nature: string;
+  monthly: { period: string; ratio: number }[];
+  related: AdKeyword[];
+  notes: string[];
+}
+
+/** 검색어 하나를 자세히 본다. 검색광고 1회 + 블로그 검색 1회 + 검색어트렌드 1회. */
+export async function keywordDetail(keyword: string, now = Date.now()): Promise<KeywordDetail> {
+  const DAY = 86400000;
+  const notes: string[] = [];
+  const hint = keyword.replace(/\s/g, "").toLowerCase();
+  const [ads, recent, trend] = await Promise.all([
+    naverAdReady() ? adKeywords(keyword).catch((e) => { notes.push(e instanceof Error ? e.message : String(e)); return null; }) : Promise.resolve(null),
+    naverSearch("blog", keyword, "date", 100).catch((e) => { notes.push(e instanceof Error ? e.message : String(e)); return null; }),
+    searchTrend([keyword], 730, "month").catch((e) => { notes.push(e instanceof Error ? e.message : String(e)); return null; }),
+  ]);
+  const me = ads?.find((k) => k.keyword.replace(/\s/g, "").toLowerCase() === hint) || null;
+  if (!ads) notes.push("검색광고 API 키가 없거나 응답이 없어 검색량을 비웠습니다.");
+
+  let monthlyPosts: number | null = null, postsEstimated = false;
+  if (recent) {
+    const times = recent.map((i) => postDate(i.postdate)).filter((t) => !isNaN(t));
+    const in30 = times.filter((t) => now - t <= 30 * DAY).length;
+    if (times.length >= 100 && in30 === times.length) {
+      const span = Math.max(1, (now - Math.min(...times)) / DAY);
+      monthlyPosts = Math.round((times.length / span) * 30); postsEstimated = true;
+    } else monthlyPosts = in30;
+  }
+  const total = me ? me.total : ads ? 0 : null;
+  const saturation = total && monthlyPosts != null ? Math.round((monthlyPosts / total) * 1000) / 10 : null;
+
+  const thisMonth = new Date(now + 9 * 3600000).toISOString().slice(0, 7);
+  const monthly = (trend?.[0]?.data || []).filter((d) => d.period.slice(0, 7) !== thisMonth);
+  const last = monthly[monthly.length - 1]?.ratio, prev = monthly[monthly.length - 2]?.ratio;
+  const growth = last != null && prev ? Math.round(((last - prev) / prev) * 1000) / 10 : null;
+
+  const { grade, nature } = keywordGrade(total, saturation);
+  const related = (ads || []).filter((k) => k.keyword.replace(/\s/g, "").toLowerCase() !== hint).sort((a, b) => b.total - a.total).slice(0, 20);
+  return { keyword, pc: me?.pc ?? null, mobile: me?.mobile ?? null, total, monthlyPosts, postsEstimated, saturation, growth, grade, nature, monthly, related, notes };
 }

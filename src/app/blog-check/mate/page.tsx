@@ -8,7 +8,9 @@ import { bookmarkletCode, parseMonthPair } from "@/lib/blog-check/ours-button";
 interface OursExtra { approx?: boolean; monthly?: { month: number; count: number } | null; basis?: { month: number; count: number } | null }
 const short = (n: number) => (n >= 1e8 ? `${+(n / 1e8).toFixed(1)}억` : n >= 1e4 ? `${+(n / 1e4).toFixed(1)}만` : n >= 1e3 ? `${+(n / 1e3).toFixed(1)}천` : String(n));
 
-interface Mate { nickname: string; blogId: string; citationsTotal: number }
+interface Mate { nickname: string; blogId: string; citationsTotal: number; topic?: string }
+const ALL = "전체";
+const median = (a: number[]) => { const s = [...a].sort((x, y) => x - y); return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : Math.round((s[s.length / 2 - 1] + s[s.length / 2]) / 2)) : 0; };
 interface MateList { id: string; month: string; topic: string; mates: Mate[]; ours?: number | null; source?: string; collectedAt?: string }
 
 /** 붙여넣은 표에서 닉네임, 아이디, 누적 인용수를 읽는다. 각 줄에서 가장 큰 숫자가 인용수다. */
@@ -87,11 +89,20 @@ export default function MatePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const ofTopic = lists.filter((l) => l.topic === topic).sort((x, y) => y.month.localeCompare(x.month));
-  const move = (d: number) => { const i = MATE_TOPICS.indexOf(topic as (typeof MATE_TOPICS)[number]); setTopic(MATE_TOPICS[(i + d + MATE_TOPICS.length) % MATE_TOPICS.length]); setCur(""); };
+  const [view, setView] = useState<"list" | "stats">("list");
+  // "전체"는 달마다 모든 주제의 명단을 합쳐 하나의 순위로 만든다
+  const allLists = useMemo<MateList[]>(() => [...new Set(lists.map((l) => l.month))].map((mo) => {
+    const seen = new Map<string, Mate>();
+    lists.filter((l) => l.month === mo).forEach((l) => l.mates.forEach((m) => { const k = m.blogId || `${l.topic}/${m.nickname}`; const o = seen.get(k); if (!o || o.citationsTotal < m.citationsTotal) seen.set(k, { ...m, topic: l.topic }); }));
+    return { id: `all_${mo}`, month: mo, topic: ALL, mates: [...seen.values()] };
+  }), [lists]);
+  const ofTopic = (topic === ALL ? allLists : lists.filter((l) => l.topic === topic)).sort((x, y) => y.month.localeCompare(x.month));
+  const TOPICS = [ALL, ...MATE_TOPICS];
+  const move = (d: number) => { const i = TOPICS.indexOf(topic); setTopic(TOPICS[(i + d + TOPICS.length) % TOPICS.length]); setCur(""); };
   const list = ofTopic.find((l) => l.id === cur) || ofTopic[0];
   const prev = list && ofTopic.filter((l) => l.month < list.month)[0];
-  const months = list ? lists.filter((l) => l.topic === list.topic).map((l) => l.month).sort() : [];
+  const months = list ? [...new Set(lists.filter((l) => topic === ALL || l.topic === list.topic).map((l) => l.month))].sort() : [];
+  const stats = useMemo(() => (list ? lists.filter((l) => l.month === list.month).map((l) => { const c = l.mates.map((m) => m.citationsTotal); return { topic: l.topic, count: c.length, top: Math.max(0, ...c), mid: median(c), cut: c.length ? Math.min(...c) : 0, first: [...l.mates].sort((a, b) => b.citationsTotal - a.citationsTotal)[0]?.nickname || "" }; }).sort((a, b) => b.mid - a.mid) : []), [list, lists]);
   const oursN = Number(ours) || 0;
   const rows = useMemo(() => {
     if (!list) return [];
@@ -143,6 +154,7 @@ export default function MatePage() {
           <div className="mt-1 flex items-center gap-1.5">
             <button type="button" aria-label="이전 주제" className={`${btnGhostCls} !px-3`} onClick={() => move(-1)}>‹</button>
             <select id="mate-topic-sel" aria-label="주제" className={`${inputCls} min-w-[10em]`} value={topic} onChange={(e) => { setTopic(e.target.value); setCur(""); }}>
+              <option value={ALL}>전체 (모든 주제 합친 순위)</option>
               {MATE_TOPICS.map((t) => <option key={t} value={t}>{t}{lists.some((l) => l.topic === t) ? "" : " (명단 없음)"}</option>)}
             </select>
             <button type="button" aria-label="다음 주제" className={`${btnGhostCls} !px-3`} onClick={() => move(1)}>›</button>
@@ -156,7 +168,7 @@ export default function MatePage() {
         <label className="text-xs text-[#8a99ad]">우리 블로그 누적 인용수
           <input id="mate-ours" type="number" min={0} className={`${inputCls} mt-1 !w-44`} value={ours} onChange={(e) => { setOurs(e.target.value); try { localStorage.setItem("blogcheck-ours", e.target.value); } catch { /* 무시 */ } }} onBlur={(e) => saveOurs(e.target.value, "manual")} />
           {oursNote && <span className="mt-1 block text-[11px] text-[#56657a]">{oursNote}</span>}</label>
-        <button type="button" className={btnCls} disabled={!!busy} onClick={() => collect(false)}>{busy === "one" ? "가져오는 중…" : "이 주제 자동 가져오기"}</button>
+        <button type="button" className={btnCls} disabled={!!busy || topic === ALL} onClick={() => collect(false)}>{busy === "one" ? "가져오는 중…" : "이 주제 자동 가져오기"}</button>
         <button type="button" className={btnGhostCls} disabled={!!busy} onClick={() => collect(true)}>{busy === "all" ? "가져오는 중…" : "전체 주제 가져오기"}</button>
         <button type="button" className={btnGhostCls} onClick={() => setOpen((v) => !v)}>{open ? "붙여넣기 닫기" : "명단 붙여넣기"}</button>
       </div>
@@ -195,7 +207,7 @@ export default function MatePage() {
           </div>
           <textarea id="mate-paste" rows={8} className={`${inputCls} mt-3`} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={"표를 복사해 그대로 붙여넣으세요.\n한 줄에 한 블로그: 닉네임, 아이디, 누적 인용수"} aria-label="메이트 명단" />
           <div className="mt-3 flex flex-wrap items-center gap-3">
-            <button type="button" className={btnCls} disabled={!preview.length || !topic.trim()} onClick={save}>{preview.length}명 저장</button>
+            <button type="button" className={btnCls} disabled={!preview.length || topic === ALL} onClick={save}>{preview.length}명 저장</button>
             <span className="text-xs text-[#56657a]">각 줄에서 가장 큰 숫자를 누적 인용수로, 영문 아이디를 블로그 아이디로 읽습니다.</span>
             {msg && <span className="text-sm text-[#fb7185]">{msg}</span>}
           </div>
@@ -212,20 +224,34 @@ export default function MatePage() {
                 ))}
               </div>
             )}
-            <Card title={`${list.topic} 랭킹 · ${list.month}`}>
+            <Card title={`${list.topic} 랭킹 · ${list.month}`} right={<span className="inline-flex overflow-hidden rounded-lg border border-[rgba(138,153,173,0.24)]">{(["list", "stats"] as const).map((v) => <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)} className={`px-3 py-1.5 text-xs font-semibold ${view === v ? "bg-[#22d3ee] text-[#04141a]" : "text-[#8a99ad]"}`}>{v === "list" ? "목록" : "주제별 통계"}</button>)}</span>}>
+              {view === "stats" ? (
+                <div className="overflow-x-auto"><table className="w-full min-w-[560px] text-sm">
+                  <thead><tr className="border-b border-[rgba(138,153,173,0.18)] text-left text-xs text-[#8a99ad]"><th className="py-2 font-medium">주제</th><th className="px-2 text-right font-medium">인원</th><th className="px-2 text-right font-medium">1위 인용수</th><th className="px-2 text-right font-medium">중앙값</th><th className="px-2 text-right font-medium">가장 낮은 인용수</th><th className="px-2 font-medium">1위</th></tr></thead>
+                  <tbody>{stats.map((t) => (
+                    <tr key={t.topic} className={`border-b border-[rgba(138,153,173,0.1)] tabular-nums ${t.topic === topic ? "bg-[rgba(34,211,238,0.12)]" : ""}`}>
+                      <td className="py-2.5"><button type="button" className="font-semibold text-[#eef4fb] hover:text-[#22d3ee]" onClick={() => { setTopic(t.topic); setCur(""); setView("list"); }}>{t.topic}</button></td>
+                      <td className="px-2 text-right text-[#8a99ad]">{t.count}</td><td className="px-2 text-right text-[#eef4fb]">{t.top.toLocaleString()}</td><td className="px-2 text-right text-[#eef4fb]">{t.mid.toLocaleString()}</td>
+                      <td className="px-2 text-right" style={{ color: oursN && oursN >= t.cut ? "#34d399" : "#eef4fb" }}>{t.cut.toLocaleString()}</td><td className="px-2 text-[#8a99ad]">{t.first}</td></tr>
+                  ))}</tbody></table>
+                  <p className="mt-3 text-xs text-[#56657a]">{list.month} 명단 기준입니다. 우리 블로그 인용수를 넣어 두면, 가장 낮은 인용수보다 우리가 높은 주제가 초록색으로 표시됩니다. 주제 이름을 누르면 그 주제 순위로 갑니다.</p>
+                </div>
+              ) : (<>
               <div className="overflow-x-auto"><table className="w-full min-w-[560px] text-sm">
-                <thead><tr className="border-b border-[rgba(138,153,173,0.18)] text-left text-xs text-[#8a99ad]"><th className="py-2 font-medium">순위</th><th className="px-2 font-medium">등락</th><th className="px-2 font-medium">닉네임</th><th className="px-2 font-medium">아이디</th><th className="px-2 text-right font-medium">누적 인용수</th><th className="px-2 font-medium">선정 월</th></tr></thead>
-                <tbody>{rows.map((m) => (
+                <thead><tr className="border-b border-[rgba(138,153,173,0.18)] text-left text-xs text-[#8a99ad]"><th className="py-2 font-medium">순위</th><th className="px-2 font-medium">등락</th><th className="px-2 font-medium">닉네임</th><th className="px-2 font-medium">아이디</th>{topic === ALL && <th className="px-2 font-medium">주제</th>}<th className="px-2 text-right font-medium">누적 인용수</th><th className="px-2 font-medium">선정 월</th></tr></thead>
+                <tbody>{(topic === ALL ? rows.filter((m, i) => i < 200 || m.us) : rows).map((m) => (
                   <tr key={m.us ? "us" : m.blogId + m.nickname} className={`border-b border-[rgba(138,153,173,0.1)] ${m.us ? "bg-[rgba(34,211,238,0.12)] font-bold" : ""}`}>
                     <td className="py-2.5 text-[#eef4fb]">{m.rank}</td>
                     <td className="px-2">{m.us ? "" : change(prev, m, m.rank)}</td>
                     <td className="px-2 text-[#eef4fb]">{m.nickname}</td>
                     <td className="px-2 text-[#8a99ad]">{m.blogId && <a href={`https://blog.naver.com/${m.blogId}`} target="_blank" rel="noopener noreferrer" className="hover:text-[#22d3ee]">{m.blogId}</a>}</td>
+                    {topic === ALL && <td className="px-2 text-[#8a99ad]">{m.topic || ""}</td>}
                     <td className="px-2 text-right tabular-nums text-[#eef4fb]">{m.citationsTotal.toLocaleString()}</td>
-                    <td className="px-2">{!m.us && <span className="flex flex-wrap gap-1">{months.map((mo) => { const on = lists.find((l) => l.topic === list.topic && l.month === mo)?.mates.some((x) => x.blogId && x.blogId === m.blogId); return <span key={mo} className={`rounded px-1.5 text-[11px] font-bold ${on ? "bg-[#22d3ee] text-[#04141a]" : "bg-[#1a2333] text-[#56657a]"}`}>{Number(mo.slice(5))}</span>; })}</span>}</td>
+                    <td className="px-2">{!m.us && <span className="flex flex-wrap gap-1">{months.map((mo) => { const on = lists.some((l) => l.month === mo && (topic === ALL || l.topic === list.topic) && l.mates.some((x) => x.blogId && x.blogId === m.blogId)); return <span key={mo} className={`rounded px-1.5 text-[11px] font-bold ${on ? "bg-[#22d3ee] text-[#04141a]" : "bg-[#1a2333] text-[#56657a]"}`}>{Number(mo.slice(5))}</span>; })}</span>}</td>
                   </tr>
                 ))}</tbody></table></div>
-              <p className="mt-3 text-xs text-[#56657a]">{list.mates.length}명 표시 중.{list.collectedAt ? ` ${list.source === "auto" ? "자동 수집" : "붙여넣기"} ${new Date(list.collectedAt).toLocaleDateString("ko-KR")}.` : ""} 선정은 두 달 전 인용수 기준이라 실제 결과와 다를 수 있습니다.</p>
+              <p className="mt-3 text-xs text-[#56657a]">{topic === ALL ? `${list.mates.length}명 중 위에서 200명 표시 중.` : `${list.mates.length}명 표시 중.`}{list.collectedAt ? ` ${list.source === "auto" ? "자동 수집" : "붙여넣기"} ${new Date(list.collectedAt).toLocaleDateString("ko-KR")}.` : ""} 선정은 두 달 전 인용수 기준이라 실제 결과와 다를 수 있습니다.</p>
+              </>)}
             </Card>
           </>
         )}
