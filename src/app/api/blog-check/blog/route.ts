@@ -10,7 +10,7 @@ export const maxDuration = 60;
 
 const norm = (s: string) => s.replace(/\s/g, "").toLowerCase();
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const AUTO_SCORE_PER_RUN = 8; // 한 번 분석할 때 새로 본문을 읽어 규칙 채점하는 글 수
+const AUTO_SCORE_PER_RUN = 12; // 한 번 분석할 때 새로 본문을 읽어 규칙 채점하는 글 수
 
 interface AutoScore { total: number; grade: string; axes: Record<string, number>; photos: number; chars: number; findingCount: number; rubric: string }
 interface StoredPost extends RssPost { comments?: number; likes?: number; auto?: AutoScore }
@@ -54,7 +54,7 @@ export async function POST(request: Request) {
 
     // 최근 글 본문을 읽어 규칙 채점(AI 없음). 이미 채점한 글은 다시 읽지 않는다.
     const autoNotes: string[] = [];
-    const todo = posts.slice(0, 20).filter((p) => p.auto?.rubric !== RUBRIC_VERSION).slice(0, AUTO_SCORE_PER_RUN);
+    const todo = posts.slice(0, 30).filter((p) => p.auto?.rubric !== RUBRIC_VERSION).slice(0, AUTO_SCORE_PER_RUN);
     for (const p of todo) {
       try {
         const b = await fetchNaverPost(blogId, p.logNo);
@@ -107,6 +107,12 @@ export async function POST(request: Request) {
     const manual = Object.fromEntries(Object.entries(body.manual || {}).filter(([, v]) => v != null && v !== "")) as ManualStats;
     const stats: ManualStats = { ...auto, ...manual };
     const diagnosis = diagnoseBlog(posts, stats, scored);
+
+    // 오늘의 우리 점수를 일별 기록에 남긴다 (추이 그래프용)
+    try {
+      const today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+      await adminDb.collection("blogcheck_daily").doc(today).set({ date: today, blogId, ourChannelScore: diagnosis.overall.score, ourA: diagnosis.a.score, ourB: diagnosis.b.score, ...(scored ? { ourC: Math.round(scored.total * 10) / 10 } : {}), ...(stats.todayVisitors != null ? { visitors: stats.todayVisitors } : {}), ...(stats.neighbors != null ? { neighbors: stats.neighbors } : {}) }, { merge: true });
+    } catch (e) { console.error("[blog-check/blog] 일별 기록 저장 실패:", e instanceof Error ? e.message : e); }
 
     return Response.json({
       blog: { blogId, title: info.blogName || rssR.title || blogId, nickname: info.nickname || "", topic: info.topic || "", listCount: info.posts.length, rssCount: rssR.posts.length, storedCount: posts.length },

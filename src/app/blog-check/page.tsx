@@ -221,7 +221,7 @@ export default function BlogAnalysisPage() {
               {tab === "b" && <IndexDetail idx={d.b} />}
               {tab === "c" && (
                 data.scoredAvg
-                  ? <div className="mx-auto max-w-sm text-center"><Gauge value={data.scoredAvg.total} size={260} /><p className="text-sm text-[#8a99ad]">최근 글 {data.scoredAvg.count}편의 평균입니다. 그중 {data.scoredAvg.ai}편은 AI 정밀 채점, 나머지는 본문을 읽어 규칙만으로 낸 추정 점수입니다. 분석할 때마다 8편씩 더 채점합니다.</p></div>
+                  ? <div className="mx-auto max-w-sm text-center"><Gauge value={data.scoredAvg.total} size={260} /><p className="text-sm text-[#8a99ad]">최근 글 {data.scoredAvg.count}편의 평균입니다. 그중 {data.scoredAvg.ai}편은 AI 정밀 채점, 나머지는 본문을 읽어 규칙만으로 낸 추정 점수입니다. 분석할 때마다 새 글을 12편까지 더 채점합니다.</p></div>
                   : <Empty>아직 채점한 글이 없습니다. 아래 표에서 진단을 누르면 본문을 자동으로 읽어 채점합니다.</Empty>
               )}
             </Card>

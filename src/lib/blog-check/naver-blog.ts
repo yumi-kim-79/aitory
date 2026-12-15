@@ -86,16 +86,32 @@ export async function fetchNaverBlogInfo(blogId: string, days = 37, maxPages = 1
     out.totalPosts = pickNum(r, ["postCount", "totalPostCount"]);
   } catch (e) { out.failed.push(`블로그 정보(${e instanceof Error ? e.message : e})`); }
 
-  try {
-    const res = await fetch(`https://blog.naver.com/NVisitorgp4Ajax.naver?blogId=${blogId}`, { headers: { "User-Agent": UA, Referer: `https://blog.naver.com/${blogId}` }, cache: "no-store" });
-    const xml = await res.text();
-    for (const m of xml.matchAll(/id="(\d{8})"\s+cnt="(\d+)"/g)) out.visitorsByDay.push({ date: `${m[1].slice(0, 4)}-${m[1].slice(4, 6)}-${m[1].slice(6)}`, count: Number(m[2]) });
+  // 일별 방문자(최근 5일). 주소와 속성 순서가 바뀌어도 읽도록 여러 방식으로 시도한다.
+  {
+    let why = "";
+    for (const ext of ["naver", "nhn"]) {
+      try {
+        const res = await fetch(`https://blog.naver.com/NVisitorgp4Ajax.${ext}?blogId=${blogId}`, {
+          headers: { "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36", Referer: `https://blog.naver.com/${blogId}`, Accept: "*/*" },
+          cache: "no-store",
+        });
+        const xml = await res.text();
+        const days: { date: string; count: number }[] = [];
+        for (const tag of xml.match(/<visitorcnt\b[^>]*>/gi) || []) {
+          const id = tag.match(/\bid=["'](\d{8})["']/)?.[1];
+          const cnt = tag.match(/\bcnt=["'](\d+)["']/)?.[1];
+          if (id && cnt) days.push({ date: `${id.slice(0, 4)}-${id.slice(4, 6)}-${id.slice(6)}`, count: Number(cnt) });
+        }
+        if (days.length) { out.visitorsByDay = days.sort((x, y) => x.date.localeCompare(y.date)); break; }
+        why = `${res.status} ${xml.replace(/\s+/g, " ").slice(0, 60)}`;
+      } catch (e) { why = e instanceof Error ? e.message : String(e); }
+    }
     if (out.visitorsByDay.length) {
       out.todayVisitors ??= out.visitorsByDay[out.visitorsByDay.length - 1].count;
       const full = out.visitorsByDay.slice(0, -1); // 오늘은 아직 진행 중이라 평균에서 뺀다
-      if (full.length) out.avgVisitors = Math.round(full.reduce((s, d) => s + d.count, 0) / full.length);
-    } else out.failed.push("일별 방문자");
-  } catch { out.failed.push("일별 방문자"); }
+      if (full.length) out.avgVisitors = Math.round(full.reduce((sum, d) => sum + d.count, 0) / full.length);
+    } else out.failed.push(`일별 방문자(${why})`);
+  }
 
   if (out.totalPosts == null) {
     try {

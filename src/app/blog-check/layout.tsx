@@ -10,6 +10,7 @@ const MENU = [
   { href: "/blog-check/trend", label: "트렌드 분석" },
   { href: "/blog-check/mate", label: "메이트 분석" },
   { href: "/blog-check/draft", label: "글 진단" },
+  { href: "/blog-check/citation", label: "인용 추적" },
 ];
 
 export default function BlogCheckLayout({ children }: { children: React.ReactNode }) {
