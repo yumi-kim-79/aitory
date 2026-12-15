@@ -5,6 +5,7 @@ import { DraftInput, Finding, runRules, summarize } from "@/lib/blog-check/rules
 import { AiResult, buildAnswerItemsPrompt, buildScoringPrompt, parseJsonLoose, SCORING_MODEL, SCORING_SYSTEM } from "@/lib/blog-check/prompt";
 import { bumpClaudeUsage, naverSearch, naverSearchReady } from "@/lib/blog-check/naver";
 import { AxisKey, RUBRIC_VERSION } from "@/lib/blog-check/rubric";
+import { fetchNaverPost, parsePostUrl } from "@/lib/blog-check/naver-blog";
 
 export const maxDuration = 120;
 
@@ -29,7 +30,23 @@ export async function POST(request: Request) {
   if (auth instanceof Response) return auth;
 
   const body = (await request.json()) as DraftInput & { url?: string; useAi?: boolean; save?: boolean };
-  if (!body.title?.trim() || !body.body?.trim()) return Response.json({ error: "제목과 본문을 넣어 주세요." }, { status: 400 });
+  // 발행 후 진단은 글 주소만 있어도 된다: 본문과 사진 수를 직접 읽어 온다
+  let fetchedBody = "";
+  if (!body.body?.trim() && body.url) {
+    const ref = parsePostUrl(body.url);
+    if (!ref) return Response.json({ error: "글 주소를 확인하세요. 예: blog.naver.com/아이디/글번호" }, { status: 400 });
+    try {
+      const post = await fetchNaverPost(ref.blogId, ref.logNo);
+      fetchedBody = post.text;
+      body.body = post.text;
+      if (!body.title?.trim()) body.title = post.title;
+      if (body.photosManual == null) body.photosManual = post.photos;
+      body.stage = "post";
+    } catch (e) {
+      return Response.json({ error: e instanceof Error ? e.message : String(e) }, { status: 502 });
+    }
+  }
+  if (!body.title?.trim() || !body.body?.trim()) return Response.json({ error: "제목과 본문을 넣어 주세요. 발행 후 진단은 글 주소만 넣어도 됩니다." }, { status: 400 });
   const input: DraftInput = { title: body.title.trim(), body: body.body, keyword: body.keyword?.trim(), stage: body.stage === "post" ? "post" : "pre", kind: body.kind, photosManual: body.photosManual ?? null };
 
   const encoder = new TextEncoder();
@@ -74,7 +91,7 @@ export async function POST(request: Request) {
           .map((f) => ({ axis: f.axis as AxisKey, by: "ai" as const, reason: f.reason, quote: f.quote && bodyN.includes(norm(f.quote).slice(0, 25)) ? f.quote : undefined, fix: f.fix || undefined, ask: f.ask || undefined }));
         const findings = [...rule.findings, ...aiFindings];
         const result = {
-          id: "",
+          id: "", fetchedBody,
           stage: input.stage, title: input.title, keyword: input.keyword || "", kind: input.kind || "", url: body.url || "",
           total: summary.total, grade: summary.grade, axes: summary.axes, items: summary.items, ai: summary.ai,
           findings, metrics: rule.metrics, sections: rule.sections,
@@ -88,8 +105,8 @@ export async function POST(request: Request) {
         if (body.save !== false) {
           send({ step: "saving" });
           try {
-            const { id: _omit, items: _items, sections: _sections, rank: r, ...doc } = result;
-            void _omit; void _items; void _sections;
+            const { id: _omit, fetchedBody: _fb, items: _items, sections: _sections, rank: r, ...doc } = result;
+            void _omit; void _fb; void _items; void _sections;
             const ref = await adminDb.collection("blogcheck_scores").add({ ...doc, rank: r ?? null, photos: rule.metrics.imgN, findingCount: findings.length, userId: auth.userId });
             result.id = ref.id;
           } catch (e) {

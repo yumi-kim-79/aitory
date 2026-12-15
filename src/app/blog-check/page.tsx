@@ -9,12 +9,18 @@ interface Recent {
   logNo: string; url: string; title: string; category: string; publishedAt: string;
   quick: { ok: boolean; issues: string[] };
   pre: { total: number; grade: string } | null;
-  post: { total: number; grade: string; findings: number | null } | null;
+  post: { total: number; grade: string; findings: number | null; ai: boolean } | null;
+  reactions: number | null;
 }
 interface Result {
-  blog: { blogId: string; title: string; description: string; rssCount: number; storedCount: number };
+  blog: { blogId: string; title: string; nickname: string; topic: string; listCount: number; rssCount: number; storedCount: number };
+  info: ManualStats;
+  autoKeys: string[];
+  failed: string[];
+  visitorsByDay: { date: string; count: number }[];
+  autoNotes: string[];
   diagnosis: BlogDiagnosis;
-  scoredAvg: { count: number; total: number } | null;
+  scoredAvg: { count: number; total: number; ai: number } | null;
   recent: Recent[];
 }
 type Tab = "all" | "a" | "b" | "c";
@@ -91,19 +97,21 @@ export default function BlogAnalysisPage() {
     setManual((p) => ({ ...p, [k]: v === "" ? undefined : type === "number" ? Number(v) : v }));
   const maxCal = d ? Math.max(1, ...d.calendar.map((c) => c.count)) : 1;
   const maxTopic = d ? Math.max(1, ...d.topics.map((t) => t.count)) : 1;
+  const st = data?.info || {};
   const info = d && [
-    ["이웃 수", manual.neighbors?.toLocaleString()],
+    ["이웃 수", st.neighbors?.toLocaleString()],
     ["최근 30일 발행량", `${d.stats.posts30d}건`],
-    ["총 게시물 수", manual.totalPosts?.toLocaleString()],
-    ["오늘 방문자 수", manual.todayVisitors?.toLocaleString()],
-    ["총 방문자 수", manual.totalVisitors?.toLocaleString()],
-    ["첫 게시물 발행일", manual.firstPostDate],
+    ["총 게시물 수", st.totalPosts?.toLocaleString()],
+    ["오늘 방문자 수", st.todayVisitors?.toLocaleString()],
+    ["총 방문자 수", st.totalVisitors?.toLocaleString()],
+    ["첫 게시물 발행일", st.firstPostDate],
   ];
+  const maxVis = data ? Math.max(1, ...data.visitorsByDay.map((v) => v.count)) : 1;
 
   return (
     <div>
       <h1 className="mt-8 text-3xl font-bold text-[#eef4fb]">블로그 분석</h1>
-      <p className="mt-2 text-sm text-[#8a99ad]">블로그 아이디만 넣으면 최근 글을 읽어 등급, 두 지수, 발행 현황, 글별 진단을 한 화면에 보여 줍니다.</p>
+      <p className="mt-2 text-sm text-[#8a99ad]">블로그 아이디만 넣으면 블로그 정보와 최근 글을 자동으로 읽어 등급, 두 지수, 발행 현황, 글별 진단을 한 화면에 보여 줍니다.</p>
 
       <form className="mt-5 flex flex-col gap-2 sm:flex-row" onSubmit={(e) => { e.preventDefault(); run(); }}>
         <input id="blog-id" className={inputCls} value={blog} onChange={(e) => setBlog(e.target.value)} placeholder="블로그 아이디 또는 주소 (예: blog.naver.com/아이디)" aria-label="블로그 아이디 또는 주소" />
@@ -115,8 +123,8 @@ export default function BlogAnalysisPage() {
 
       {data && d && info && (
         <div className="mt-6 space-y-5">
-          <Card title={<>{data.blog.title || data.blog.blogId} <span className="ml-1 text-xs font-normal text-[#8a99ad]">{data.blog.blogId}</span></>}
-            right={<button type="button" className={btnGhostCls} onClick={() => setShowManual((v) => !v)}>{showManual ? "입력 닫기" : "블로그 정보 직접 입력"}</button>}>
+          <Card title={<>{data.blog.title || data.blog.blogId} <span className="ml-1 text-xs font-normal text-[#8a99ad]">{[data.blog.nickname, data.blog.blogId, data.blog.topic].filter(Boolean).join(" · ")}</span></>}
+            right={<button type="button" className={btnGhostCls} onClick={() => setShowManual((v) => !v)}>{showManual ? "닫기" : "값 직접 고치기"}</button>}>
             <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
               {info.map(([k, v]) => (
                 <div key={k} className="rounded-xl bg-[#0f1620] px-3.5 py-3">
@@ -129,16 +137,33 @@ export default function BlogAnalysisPage() {
               <form className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-3" onSubmit={(e) => { e.preventDefault(); run(manual); }}>
                 {MANUAL.map((f) => (
                   <label key={f.key} className="text-xs text-[#8a99ad]">{f.label}
-                    <input id={`m-${f.key}`} type={f.type} min={0} className={`${inputCls} mt-1`} value={manual[f.key] ?? ""} onChange={(e) => setM(f.key, e.target.value, f.type)} />
+                    <input id={`m-${f.key}`} type={f.type} min={0} className={`${inputCls} mt-1`} placeholder={st[f.key] != null ? `자동: ${st[f.key]}` : "자동 수집 실패"} value={manual[f.key] ?? ""} onChange={(e) => setM(f.key, e.target.value, f.type)} />
                   </label>
                 ))}
                 <div className="col-span-full flex flex-wrap items-center gap-3">
                   <button className={btnCls}>반영해서 다시 계산</button>
-                  <span className="text-xs text-[#56657a]">이웃 수와 방문자 수는 네이버가 공개 자료로 주지 않아 블로그 통계에서 보고 넣습니다. 이 브라우저에 기억됩니다.</span>
+                  <span className="text-xs text-[#56657a]">비워 두면 자동으로 읽은 값을 씁니다. 자동 값이 틀리거나 비어 있을 때만 넣으세요. 이 브라우저에 기억됩니다.</span>
                 </div>
               </form>
             )}
-            <p className="mt-3 text-xs text-[#56657a]">공개 RSS의 최근 {data.blog.rssCount}건을 읽었고, 지금까지 쌓아 둔 글은 {data.blog.storedCount}건입니다. 발행 현황은 최근 {d.stats.coverageDays}일을 기준으로 계산했습니다.</p>
+            {data.visitorsByDay.length > 0 && (
+              <div className="mt-4 flex items-end gap-2" aria-label="최근 일별 방문자">
+                {data.visitorsByDay.map((v) => (
+                  <div key={v.date} className="flex-1 text-center">
+                    <p className="text-xs font-semibold text-[#eef4fb]">{v.count.toLocaleString()}</p>
+                    <div className="mx-auto mt-1 w-full max-w-[56px] rounded-t bg-[#22d3ee]" style={{ height: `${6 + 34 * (v.count / maxVis)}px`, opacity: 0.85 }} />
+                    <p className="mt-1 text-[11px] text-[#8a99ad]">{Number(v.date.slice(5, 7))}/{Number(v.date.slice(8))}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+            {(data.failed.length > 0 || data.autoNotes.length > 0) && (
+              <p className="mt-3 rounded-xl bg-[rgba(251,191,36,0.12)] px-4 py-2.5 text-xs text-[#fbbf24]">
+                {data.failed.length > 0 && <>자동으로 읽지 못한 항목: {data.failed.join(", ")}. 값 직접 고치기에서 넣을 수 있습니다. </>}
+                {data.autoNotes.length > 0 && <>글 본문 자동 채점 중단: {data.autoNotes[0]}</>}
+              </p>
+            )}
+            <p className="mt-3 text-xs text-[#56657a]">공개 글 목록 {data.blog.listCount}건과 RSS {data.blog.rssCount}건을 읽었고, 쌓아 둔 글은 모두 {data.blog.storedCount}건입니다. 발행 현황은 최근 {d.stats.coverageDays}일 기준입니다.</p>
           </Card>
 
           <div className="grid gap-5 lg:grid-cols-3">
@@ -196,32 +221,33 @@ export default function BlogAnalysisPage() {
               {tab === "b" && <IndexDetail idx={d.b} />}
               {tab === "c" && (
                 data.scoredAvg
-                  ? <div className="mx-auto max-w-sm text-center"><Gauge value={data.scoredAvg.total} size={260} /><p className="text-sm text-[#8a99ad]">발행 후 진단한 글 {data.scoredAvg.count}편의 평균입니다. 글별 점수는 아래 표에 있습니다.</p></div>
-                  : <Empty>아직 발행 후 진단한 글이 없습니다. 아래 표에서 글을 골라 진단하면 평균이 여기에 나옵니다.</Empty>
+                  ? <div className="mx-auto max-w-sm text-center"><Gauge value={data.scoredAvg.total} size={260} /><p className="text-sm text-[#8a99ad]">최근 글 {data.scoredAvg.count}편의 평균입니다. 그중 {data.scoredAvg.ai}편은 AI 정밀 채점, 나머지는 본문을 읽어 규칙만으로 낸 추정 점수입니다. 분석할 때마다 8편씩 더 채점합니다.</p></div>
+                  : <Empty>아직 채점한 글이 없습니다. 아래 표에서 진단을 누르면 본문을 자동으로 읽어 채점합니다.</Empty>
               )}
             </Card>
           </div>
 
           <Card title="최근 게시글 진단" right={<Link href="/blog-check/draft" className={btnGhostCls}>새 초안 진단</Link>}>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[640px] text-sm">
+              <table className="w-full min-w-[720px] text-sm">
                 <thead><tr className="border-b border-[rgba(138,153,173,0.18)] text-left text-xs text-[#8a99ad]">
-                  <th className="py-2 pr-3 font-medium">제목</th><th className="px-2 font-medium">발행 전</th><th className="px-2 font-medium">발행 후</th><th className="px-2 font-medium">제목 점검</th><th className="px-2 font-medium">발행일</th><th /></tr></thead>
+                  <th className="py-2 pr-3 font-medium">제목</th><th className="px-2 font-medium">발행 전</th><th className="px-2 font-medium">발행 후</th><th className="px-2 font-medium">제목 점검</th><th className="px-2 font-medium">댓글+공감</th><th className="px-2 font-medium">발행일</th><th /></tr></thead>
                 <tbody>
                   {data.recent.map((p) => (
                     <tr key={p.url} className="border-b border-[rgba(138,153,173,0.1)]">
                       <td className="py-2.5 pr-3"><a href={p.url} target="_blank" rel="noopener noreferrer" className="text-[#eef4fb] hover:text-[#22d3ee]">{p.title}</a><span className="ml-2 text-xs text-[#56657a]">{p.category}</span></td>
                       <td className="px-2">{p.pre ? <GradeBadge grade={p.pre.grade} score={p.pre.total} /> : <span className="text-[#56657a]">–</span>}</td>
-                      <td className="px-2">{p.post ? <GradeBadge grade={p.post.grade} score={p.post.total} /> : <span className="text-[#56657a]">–</span>}</td>
+                      <td className="whitespace-nowrap px-2">{p.post ? <><GradeBadge grade={p.post.grade} score={p.post.total} />{!p.post.ai && <span className="ml-1 text-[11px] text-[#56657a]">추정</span>}</> : <span className="text-[#56657a]">–</span>}</td>
                       <td className="px-2 text-xs" style={{ color: p.quick.ok ? C.good : C.warn }}>{p.quick.ok ? "좋음" : p.quick.issues.join(", ")}</td>
+                      <td className="px-2 text-[#8a99ad]">{p.reactions ?? "–"}</td>
                       <td className="whitespace-nowrap px-2 text-[#8a99ad]">{fmtDate(p.publishedAt)}</td>
-                      <td className="pl-2 text-right"><Link className="whitespace-nowrap font-semibold text-[#22d3ee]" href={`/blog-check/draft?stage=post&title=${encodeURIComponent(p.title)}&url=${encodeURIComponent(p.url)}`}>진단</Link></td>
+                      <td className="pl-2 text-right"><Link className="whitespace-nowrap font-semibold text-[#22d3ee]" href={`/blog-check/draft?stage=post&auto=1&title=${encodeURIComponent(p.title)}&url=${encodeURIComponent(p.url)}`}>진단</Link></td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            <p className="mt-3 text-xs text-[#56657a]">{data.recent.length}건 표시 중. 글 본문은 자동으로 가져오지 않습니다. 진단을 누른 뒤 본문을 붙여넣으면 발행 후 점수가 이 표에 채워집니다.</p>
+            <p className="mt-3 text-xs text-[#56657a]">{data.recent.length}건 표시 중. 추정은 본문을 자동으로 읽어 규칙만으로 낸 점수입니다. 진단을 누르면 그 글을 AI로 정밀 채점해 고칠 문장까지 보여 줍니다.</p>
           </Card>
         </div>
       )}

@@ -8,6 +8,7 @@ import type { Finding, RuleMetrics, ScoredItem, SectionSignal } from "@/lib/blog
 interface Result {
   id: string; stage: "pre" | "post"; title: string; keyword: string; total: number; grade: string; ai: boolean;
   axes: Record<string, number>; items: ScoredItem[]; findings: Finding[]; metrics: RuleMetrics; sections: SectionSignal[];
+  fetchedBody?: string;
   titleAlternatives: string[]; missingAnswerItems: string[]; experienceQuestions: string[]; rank?: number | null; notes: string[];
 }
 interface Saved { id: string; stage: string; title: string; keyword: string; total: number; grade: string; axes: Record<string, number>; ai: boolean; rank: number | null; createdAt: string; perf: { comp?: string; cited?: string; bm?: string } }
@@ -41,14 +42,22 @@ export default function DraftPage() {
     if (q.get("title")) setTitle(q.get("title")!);
     if (q.get("url")) setUrl(q.get("url")!);
     loadSaved();
+    // 블로그 분석 표에서 "진단"으로 넘어오면 본문을 읽어 바로 채점한다
+    if (q.get("auto") === "1" && q.get("url")) {
+      window.history.replaceState(null, "", "/blog-check/draft");
+      run(true, { title: q.get("title") || "", url: q.get("url")! });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadSaved]);
 
-  const run = async (useAi: boolean) => {
+  const run = async (useAi: boolean, over?: { title: string; url: string }) => {
     if (busy) return;
-    if (!title.trim() || !body.trim()) { setError("제목과 본문을 넣어 주세요."); return; }
+    const t = over?.title ?? title, u = over?.url ?? url, stg = over ? "post" : stage;
+    const byUrl = stg === "post" && !!u.trim() && !body.trim();
+    if (!byUrl && (!t.trim() || !body.trim())) { setError(stage === "post" ? "글 주소를 넣거나 제목과 본문을 넣어 주세요." : "제목과 본문을 넣어 주세요."); return; }
     setBusy(true); setError(""); setStep("rules");
     try {
-      const r = await api("/api/blog-check/draft", { body: { title, body, keyword, kind, stage, url, photosManual: photos === "" ? null : Number(photos), useAi, save: useAi } });
+      const r = await api("/api/blog-check/draft", { body: { title: t, body, keyword, kind, stage: stg, url: u, photosManual: photos === "" ? null : Number(photos), useAi, save: useAi } });
       if (!r.ok || !r.body) throw new Error((await r.json().catch(() => ({}))).error || "채점에 실패했습니다.");
       const reader = r.body.getReader(); const dec = new TextDecoder(); let buf = "";
       for (;;) {
@@ -61,7 +70,11 @@ export default function DraftPage() {
           const msg = JSON.parse(line);
           if (msg.step) setStep(msg.step);
           if (msg.error) throw new Error(msg.error);
-          if (msg.done) { setRes(msg.done); if (msg.done.id) loadSaved(); }
+          if (msg.done) {
+            setRes(msg.done);
+            if (msg.done.fetchedBody) { setBody(msg.done.fetchedBody); if (!t.trim()) setTitle(msg.done.title); }
+            if (msg.done.id) loadSaved();
+          }
         }
       }
     } catch (e) {
@@ -105,7 +118,7 @@ export default function DraftPage() {
               </div>
             )}
             <label className="block text-xs text-[#8a99ad]">본문 (마크다운 또는 일반 텍스트)
-              <textarea id="d-body" rows={16} className={`${inputCls} mt-1`} value={body} onChange={(e) => setBody(e.target.value)} placeholder={stage === "post" ? "올린 글 본문을 복사해 붙여넣으세요." : "원고를 그대로 붙여넣으세요. 머리 메타, 기획 메모, 【이미지 N 붙여넣기】 같은 표시는 알아서 걸러 냅니다."} /></label>
+              <textarea id="d-body" rows={16} className={`${inputCls} mt-1`} value={body} onChange={(e) => setBody(e.target.value)} placeholder={stage === "post" ? "비워 두면 위 글 주소에서 본문과 사진 수를 자동으로 읽어 옵니다." : "원고를 그대로 붙여넣으세요. 머리 메타, 기획 메모, 【이미지 N 붙여넣기】 같은 표시는 알아서 걸러 냅니다."} /></label>
           </div>
           <div className="mt-4 flex flex-wrap gap-2">
             <button type="button" className={btnCls} disabled={busy} onClick={() => run(true)}>{stage === "pre" ? "발행 전 채점" : "발행 후 채점"}</button>

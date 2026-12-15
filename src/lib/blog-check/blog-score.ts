@@ -6,6 +6,7 @@ import type { RssPost } from "./rss";
 export interface ManualStats {
   neighbors?: number;
   todayVisitors?: number;
+  avgVisitors?: number; // 최근 며칠 하루 평균 방문자
   totalVisitors?: number;
   totalPosts?: number;
   firstPostDate?: string; // YYYY-MM-DD
@@ -89,6 +90,7 @@ export function diagnoseBlog(posts: RssPost[], manual: ManualStats, scored: Scor
   // ---- A. 최적화 지수 ----
   const years = manual.firstPostDate ? (now - new Date(manual.firstPostDate).getTime()) / (365 * DAY) : null;
   const A = BLOG_A;
+  const visitors = manual.avgVisitors ?? manual.todayVisitors;
   const aAxes: AxisScore[] = [
     axis("expertise", "전문성", 25, [
       { label: "운영 기간", value: years != null ? `${r1(years)}년` : "입력 필요", max: 12.5, got: years != null ? 12.5 * clamp01(years / A.fullYears) : null, note: `${A.fullYears}년이면 만점` },
@@ -100,7 +102,7 @@ export function diagnoseBlog(posts: RssPost[], manual: ManualStats, scored: Scor
       { label: "제목 고유 비율", value: `${Math.round(uniqueTitleRate * 100)}%`, max: 7.5, got: 7.5 * clamp01((uniqueTitleRate - 0.5) / 0.5) },
     ]),
     axis("reach", "반응·확산도", 35, [
-      { label: "하루 방문자", value: manual.todayVisitors != null ? `${manual.todayVisitors.toLocaleString()}명` : "입력 필요", max: 17.5, got: manual.todayVisitors != null ? 17.5 * clamp01(manual.todayVisitors / A.viewGoalPerDay) : null, note: `${A.viewGoalPerDay.toLocaleString()}명이면 만점` },
+      { label: "하루 방문자", value: visitors != null ? `${visitors.toLocaleString()}명` : "입력 필요", max: 17.5, got: visitors != null ? 17.5 * clamp01(visitors / A.viewGoalPerDay) : null, note: `${A.viewGoalPerDay.toLocaleString()}명이면 만점` },
       { label: "글당 댓글+공감", value: manual.avgReactions != null ? `${manual.avgReactions}개` : "입력 필요", max: 10.5, got: manual.avgReactions != null ? 10.5 * clamp01(manual.avgReactions / A.reactionGoalPerPost) : null },
       { label: "이웃 수", value: manual.neighbors != null ? `${manual.neighbors.toLocaleString()}명` : "입력 필요", max: 7, got: manual.neighbors != null ? 7 * clamp01(manual.neighbors / A.neighborGoal) : null, note: `목표 ${A.neighborGoal.toLocaleString()}명` },
     ]),
@@ -136,9 +138,9 @@ export function diagnoseBlog(posts: RssPost[], manual: ManualStats, scored: Scor
     ]),
     axis("read", "가독성", 20, [
       scored && scored.count
-        ? { label: "읽기·흐름 점수", value: `${Math.round(scored.readability * 100)}/100`, max: 14, got: 14 * scored.readability, note: `채점한 글 ${scored.count}편 평균` }
-        : { label: "읽기·흐름 점수", value: "글 진단 필요", max: 14, got: null },
-      { label: "20자 넘는 제목 비율", value: `${Math.round(longTitleRate * 100)}%`, max: 6, got: 6 * clamp01(1 - longTitleRate) },
+        ? { label: "읽기·흐름 점수", value: `${Math.round(scored.readability * 100)}/100`, max: 16, got: 16 * scored.readability, note: `채점한 글 ${scored.count}편 평균` }
+        : { label: "읽기·흐름 점수", value: "글 진단 필요", max: 16, got: null },
+      { label: "20자 넘는 제목 비율", value: `${Math.round(longTitleRate * 100)}%`, max: 4, got: 4 * clamp01(1 - longTitleRate) },
     ]),
     axis("active", "활동성·최신성", 15, [
       { label: `최근 ${coverageDays}일 하루 평균 발행`, value: `${r1(perDay)}건`, max: 15, got: 15 * clamp01(perDay / 1) },

@@ -1,0 +1,186 @@
+// 네이버 블로그의 공개 화면이 쓰는 자료를 읽는다 (로그인 없이 누구에게나 보이는 값만).
+// 응답 형식은 네이버가 예고 없이 바꿀 수 있으므로 모든 값은 "없을 수 있음"으로 다루고,
+// 실패하면 화면에서 직접 입력으로 대신한다.
+
+const UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
+const M = "https://m.blog.naver.com";
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
+function pickNum(o: unknown, names: string[]): number | undefined {
+  if (!isObj(o)) return undefined;
+  for (const n of names) {
+    const v = o[n];
+    if (typeof v === "number" && isFinite(v)) return v;
+    if (typeof v === "string" && /^\d[\d,]*$/.test(v)) return Number(v.replace(/,/g, ""));
+  }
+  return undefined;
+}
+function pickStr(o: unknown, names: string[]): string | undefined {
+  if (!isObj(o)) return undefined;
+  for (const n of names) if (typeof o[n] === "string" && o[n]) return o[n] as string;
+  return undefined;
+}
+const unescape = (s: string) => s.replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&#x27;/g, "'").replace(/&amp;/g, "&").replace(/​/g, "");
+const stripTags = (s: string) => unescape(s.replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "")).replace(/[ \t]+/g, " ").trim();
+
+async function getJson(path: string, blogId: string): Promise<Obj> {
+  const res = await fetch(`${M}${path}`, { headers: { "User-Agent": UA, Referer: `${M}/${blogId}`, Accept: "application/json" }, cache: "no-store" });
+  if (!res.ok) throw new Error(`${res.status}`);
+  const j = (await res.json()) as Obj;
+  return isObj(j.result) ? j.result : j;
+}
+
+export interface NaverPostItem { logNo: string; title: string; publishedAt: string; category: string; comments: number; likes: number; summary: string }
+export interface NaverBlogInfo {
+  nickname?: string;
+  blogName?: string;
+  topic?: string;
+  neighbors?: number;
+  todayVisitors?: number;
+  avgVisitors?: number;
+  totalVisitors?: number;
+  totalPosts?: number;
+  firstPostDate?: string;
+  avgReactions?: number;
+  visitorsByDay: { date: string; count: number }[];
+  posts: NaverPostItem[];
+  failed: string[];
+}
+
+function toItem(x: unknown): NaverPostItem | null {
+  if (!isObj(x)) return null;
+  const logNo = String(x.logNo ?? "");
+  if (!/^\d+$/.test(logNo)) return null;
+  const add = x.addDate;
+  const t = typeof add === "number" ? add : typeof add === "string" ? Date.parse(add) || Number(add) : NaN;
+  return {
+    logNo,
+    title: stripTags(pickStr(x, ["titleWithInspectMessage", "title"]) || ""),
+    publishedAt: isFinite(t) && t > 0 ? new Date(t).toISOString() : "",
+    category: pickStr(x, ["categoryName"]) || "",
+    comments: pickNum(x, ["commentCnt", "commentCount"]) || 0,
+    likes: pickNum(x, ["sympathyCnt", "sympathyCount"]) || 0,
+    summary: stripTags(pickStr(x, ["briefContents", "contents"]) || ""),
+  };
+}
+async function postPage(blogId: string, page: number): Promise<NaverPostItem[]> {
+  const r = await getJson(`/api/blogs/${blogId}/post-list?categoryNo=0&itemCount=30&page=${page}`, blogId);
+  const arr = Array.isArray(r.items) ? r.items : Array.isArray(r.postList) ? r.postList : [];
+  return arr.map(toItem).filter((x): x is NaverPostItem => !!x);
+}
+
+/** 블로그 아이디만으로 이웃 수, 방문자 수, 게시물 수, 첫 글 날짜, 최근 글 목록을 모은다. */
+export async function fetchNaverBlogInfo(blogId: string, days = 37, maxPages = 14): Promise<NaverBlogInfo> {
+  const out: NaverBlogInfo = { visitorsByDay: [], posts: [], failed: [] };
+
+  try {
+    const r = await getJson(`/api/blogs/${blogId}`, blogId);
+    out.nickname = pickStr(r, ["nickName", "nickname"]);
+    out.blogName = pickStr(r, ["blogName", "displayNickName"]);
+    out.topic = pickStr(r, ["blogDirectoryName", "directoryName"]);
+    out.neighbors = pickNum(r, ["subscriberCount", "buddyCount", "neighborCount"]);
+    out.todayVisitors = pickNum(r, ["dayVisitorCount", "todayVisitorCount"]);
+    out.totalVisitors = pickNum(r, ["totalVisitorCount"]);
+    out.totalPosts = pickNum(r, ["postCount", "totalPostCount"]);
+  } catch (e) { out.failed.push(`블로그 정보(${e instanceof Error ? e.message : e})`); }
+
+  try {
+    const res = await fetch(`https://blog.naver.com/NVisitorgp4Ajax.naver?blogId=${blogId}`, { headers: { "User-Agent": UA, Referer: `https://blog.naver.com/${blogId}` }, cache: "no-store" });
+    const xml = await res.text();
+    for (const m of xml.matchAll(/id="(\d{8})"\s+cnt="(\d+)"/g)) out.visitorsByDay.push({ date: `${m[1].slice(0, 4)}-${m[1].slice(4, 6)}-${m[1].slice(6)}`, count: Number(m[2]) });
+    if (out.visitorsByDay.length) {
+      out.todayVisitors ??= out.visitorsByDay[out.visitorsByDay.length - 1].count;
+      const full = out.visitorsByDay.slice(0, -1); // 오늘은 아직 진행 중이라 평균에서 뺀다
+      if (full.length) out.avgVisitors = Math.round(full.reduce((s, d) => s + d.count, 0) / full.length);
+    } else out.failed.push("일별 방문자");
+  } catch { out.failed.push("일별 방문자"); }
+
+  if (out.totalPosts == null) {
+    try {
+      const r = await getJson(`/api/blogs/${blogId}/category-list`, blogId);
+      const list = Array.isArray(r.mylogCategoryList) ? r.mylogCategoryList : [];
+      out.totalPosts = pickNum(r, ["mylogPostCount", "postCount"]);
+      if (out.totalPosts == null && list.length) {
+        const all = list.find((c) => isObj(c) && Number(c.categoryNo) === 0);
+        out.totalPosts = pickNum(all, ["postCnt"]) ?? list.reduce((s: number, c) => s + (isObj(c) && !c.parentCategoryNo ? pickNum(c, ["postCnt"]) || 0 : 0), 0);
+      }
+    } catch { out.failed.push("총 게시물 수"); }
+  }
+
+  try {
+    const since = Date.now() - days * 86400000;
+    for (let page = 1; page <= maxPages; page++) {
+      const items = await postPage(blogId, page);
+      out.posts.push(...items);
+      const oldest = items.length ? Date.parse(items[items.length - 1].publishedAt) : NaN;
+      if (items.length < 30 || (isFinite(oldest) && oldest < since)) break;
+      await sleep(150);
+    }
+    const recent = out.posts.slice(0, 30);
+    if (recent.length) out.avgReactions = Math.round((recent.reduce((s, p) => s + p.comments + p.likes, 0) / recent.length) * 10) / 10;
+    if (!out.posts.length) out.failed.push("글 목록");
+  } catch (e) { out.failed.push(`글 목록(${e instanceof Error ? e.message : e})`); }
+
+  if (out.totalPosts && out.totalPosts > 0) {
+    try {
+      const last = out.totalPosts <= out.posts.length ? out.posts : await postPage(blogId, Math.ceil(out.totalPosts / 30));
+      const ts = last.map((p) => Date.parse(p.publishedAt)).filter((t) => isFinite(t));
+      if (ts.length) out.firstPostDate = new Date(Math.min(...ts) + 9 * 3600000).toISOString().slice(0, 10);
+      else out.failed.push("첫 게시물 발행일");
+    } catch { out.failed.push("첫 게시물 발행일"); }
+  } else if (!out.failed.includes("총 게시물 수")) out.failed.push("총 게시물 수");
+
+  for (const [k, label] of [["neighbors", "이웃 수"], ["totalVisitors", "총 방문자 수"]] as const) if (out[k] == null && !out.failed.some((f) => f.startsWith("블로그 정보"))) out.failed.push(label);
+  return out;
+}
+
+export interface NaverPostBody { title: string; text: string; photos: number; videos: number; chars: number }
+
+/** 글 한 편의 본문을 읽어 채점용 텍스트로 바꾼다. 인용구·소제목은 "## "로, 사진은 개수로 센다. */
+export async function fetchNaverPost(blogId: string, logNo: string): Promise<NaverPostBody> {
+  const res = await fetch(`${M}/PostView.naver?blogId=${blogId}&logNo=${logNo}`, { headers: { "User-Agent": UA, Referer: `${M}/${blogId}` }, cache: "no-store" });
+  if (!res.ok) throw new Error(`글을 가져오지 못했습니다 (${res.status})`);
+  const html = await res.text();
+  const title = stripTags(html.match(/<meta property="og:title" content="([^"]*)"/)?.[1] || "").replace(/\s*:\s*네이버\s?블로그$/, "");
+  const start = html.indexOf("se-main-container");
+  let text = "", photos = 0, videos = 0;
+  if (start >= 0) {
+    const main = html.slice(start);
+    const marks = [...main.matchAll(/<div class="se-component se-([a-zA-Z]+)/g)];
+    const out: string[] = [];
+    marks.forEach((m, i) => {
+      const seg = main.slice(m.index!, i + 1 < marks.length ? marks[i + 1].index! : Math.min(main.length, m.index! + 60000));
+      const kind = m[1];
+      const paras = [...seg.matchAll(/<p class="se-text-paragraph[^>]*>([\s\S]*?)<\/p>/g)].map((p) => stripTags(p[1])).filter(Boolean);
+      if (kind === "image" || kind === "imageStrip" || kind === "imageGroup" || kind === "sticker") {
+        if (kind !== "sticker") photos += Math.max(1, (seg.match(/<img /g) || []).length);
+      } else if (kind === "video" || kind === "oembed") videos++;
+      else if (kind === "quotation" || kind === "sectionTitle") { if (paras.length) out.push(`## ${paras.join(" ")}`); }
+      else if (kind === "table") {
+        const rows = [...seg.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)].map((r) => "| " + [...r[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((c) => stripTags(c[1]).replace(/\n/g, " ")).join(" | ") + " |");
+        if (rows.length) out.push(rows.join("\n"));
+      } else if (kind === "text" || kind === "documentTitle") {
+        if (kind === "documentTitle") return;
+        // 빈 줄(빈 문단)을 문단 경계로 살린다
+        const raw = [...seg.matchAll(/<p class="se-text-paragraph[^>]*>([\s\S]*?)<\/p>/g)].map((p) => stripTags(p[1]));
+        out.push(raw.join("\n").replace(/\n{3,}/g, "\n\n").trim());
+      } else if (paras.length) out.push(paras.join("\n"));
+    });
+    text = out.filter(Boolean).join("\n\n");
+  } else {
+    const old = html.match(/id="postViewArea"[^>]*>([\s\S]*?)<\/div>\s*<\/div>/)?.[1] || html.match(/class="post_ct"[^>]*>([\s\S]*?)<\/div>\s*<\/div>/)?.[1] || "";
+    photos = (old.match(/<img /g) || []).length;
+    text = stripTags(old.replace(/<\/(p|div)>/gi, "\n"));
+  }
+  if (!text) throw new Error("글 본문을 읽지 못했습니다. 비공개 글이거나 화면 형식이 바뀌었을 수 있습니다. 본문을 붙여넣어 주세요.");
+  return { title, text, photos, videos, chars: text.replace(/\s/g, "").length };
+}
+
+export function parsePostUrl(url: string): { blogId: string; logNo: string } | null {
+  const a = url.match(/blog\.naver\.com\/([A-Za-z0-9_-]+)\/(\d{9,})/);
+  if (a) return { blogId: a[1], logNo: a[2] };
+  const b = url.match(/blogId=([A-Za-z0-9_-]+).*logNo=(\d{9,})/);
+  return b ? { blogId: b[1], logNo: b[2] } : null;
+}
