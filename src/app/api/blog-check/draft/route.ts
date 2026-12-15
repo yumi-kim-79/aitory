@@ -20,7 +20,7 @@ async function ask(prompt: string, system?: string, maxTokens = 3000): Promise<s
     ...(system ? { system } : {}),
     messages: [{ role: "user", content: prompt }],
   });
-  await bumpClaudeUsage();
+  await bumpClaudeUsage(res.usage?.input_tokens || 0, res.usage?.output_tokens || 0);
   return res.content.map((b) => (b.type === "text" ? b.text : "")).join("");
 }
 

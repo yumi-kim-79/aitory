@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import Link from "next/link";
 import { Bar, btnCls, btnGhostCls, Card, Empty, Gauge, GradeBadge, inputCls, Radar, useApi, C } from "@/components/blog-check/ui";
 import type { BlogDiagnosis, IndexScore, ManualStats } from "@/lib/blog-check/blog-score";
+import type { PostFix } from "@/lib/blog-check/fixes";
+import { AXES, gradeOf } from "@/lib/blog-check/rubric";
 
 interface Recent {
   logNo: string; url: string; title: string; category: string; publishedAt: string;
@@ -11,19 +13,26 @@ interface Recent {
   pre: { total: number; grade: string } | null;
   post: { total: number; grade: string; findings: number | null; ai: boolean } | null;
   reactions: number | null;
+  signals?: { chars: number; photos: number; heads: number | null } | null;
+  fixes?: PostFix[] | null;
 }
+interface HistoryItem { id: string; blogId: string; title: string; createdAt: string; score: number; grade: string }
 interface Result {
-  blog: { blogId: string; title: string; nickname: string; topic: string; listCount: number; rssCount: number; storedCount: number };
+  blog: { blogId: string; title: string; nickname: string; topic: string; mateTopic: string; listCount: number; rssCount: number; storedCount: number };
   info: ManualStats;
   autoKeys: string[];
   failed: string[];
   visitorsByDay: { date: string; count: number }[];
   autoNotes: string[];
   diagnosis: BlogDiagnosis;
-  scoredAvg: { count: number; total: number; ai: number } | null;
+  scoredAvg: { count: number; total: number; ai: number; axes?: { key: string; label: string; ratio: number }[] } | null;
   recent: Recent[];
+  analysisId?: string | null;
+  analyzedAt?: string;
 }
-type Tab = "all" | "a" | "b" | "c";
+type Tab = "all" | "a" | "b";
+const fmtWhen = (iso: string) => new Date(iso).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+const axisName = (k: string) => AXES.find((a) => a.key === k)?.label || k;
 
 const MANUAL: { key: keyof ManualStats; label: string; type: "number" | "date" }[] = [
   { key: "neighbors", label: "이웃 수", type: "number" },
@@ -70,12 +79,39 @@ export default function BlogAnalysisPage() {
   const [error, setError] = useState("");
   const [tab, setTab] = useState<Tab>("all");
   const [showManual, setShowManual] = useState(false);
+  const [history, setHistory] = useState<HistoryItem[]>([]);
+  const [openFix, setOpenFix] = useState("");
+  const [more, setMore] = useState(false);
+
+  const loadHistory = async () => {
+    try { const j = await (await api("/api/blog-check/blog")).json(); if (j.items) setHistory(j.items); return (j.items || []) as HistoryItem[]; } catch { return []; }
+  };
+  const openRecord = async (id: string) => {
+    if (!id) return;
+    setLoading(true); setError("");
+    try {
+      const res = await api(`/api/blog-check/blog?id=${encodeURIComponent(id)}`);
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "분석 기록을 열지 못했습니다.");
+      setData(json); setBlog((b) => b || json.blog?.blogId || ""); setOpenFix(""); setMore(false);
+      try { if (json.blog?.mateTopic) localStorage.setItem("blogcheck-mate-topic", json.blog.mateTopic); } catch { /* 무시 */ }
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setLoading(false); }
+  };
+  const removeRecord = async (id: string) => {
+    await api(`/api/blog-check/blog?id=${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => {});
+    const left = history.filter((h) => h.id !== id);
+    setHistory(left);
+    if (data?.analysisId === id) { if (left[0]) openRecord(left[0].id); else setData(null); }
+  };
 
   useEffect(() => {
     try {
       const saved = JSON.parse(localStorage.getItem("blogcheck-blog") || "null");
       if (saved?.blog) { setBlog(saved.blog); setManual(saved.manual || {}); }
     } catch { /* 저장된 값 없음 */ }
+    // 마지막 분석 기록을 바로 연다. 다른 메뉴에 다녀와도 다시 분석할 필요가 없다.
+    loadHistory().then((items) => { if (items[0]) openRecord(items[0].id); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const run = async (m: ManualStats = manual) => {
@@ -85,8 +121,12 @@ export default function BlogAnalysisPage() {
       const res = await api("/api/blog-check/blog", { body: { blog, manual: m } });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "분석에 실패했습니다.");
-      setData(json);
-      try { localStorage.setItem("blogcheck-blog", JSON.stringify({ blog, manual: m })); } catch { /* 무시 */ }
+      setData(json); setOpenFix(""); setMore(false);
+      loadHistory();
+      try {
+        localStorage.setItem("blogcheck-blog", JSON.stringify({ blog, manual: m }));
+        if (json.blog?.mateTopic) localStorage.setItem("blogcheck-mate-topic", json.blog.mateTopic);
+      } catch { /* 무시 */ }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally { setLoading(false); }
@@ -118,6 +158,18 @@ export default function BlogAnalysisPage() {
         <button className={`${btnCls} flex-none`} disabled={loading}>{loading ? "분석 중" : "분석하기"}</button>
       </form>
       {error && <p className="mt-3 rounded-xl bg-[rgba(251,113,133,0.12)] px-4 py-3 text-sm text-[#fb7185]">{error}</p>}
+
+      {history.length > 0 && (
+        <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
+          <label htmlFor="blog-history" className="text-xs text-[#8a99ad]">분석 기록</label>
+          <select id="blog-history" className={`${inputCls} !w-auto min-w-[17em] !py-2`} value={data?.analysisId || ""} onChange={(e) => openRecord(e.target.value)}>
+            {!data?.analysisId && <option value="">기록 선택</option>}
+            {history.map((h) => <option key={h.id} value={h.id}>{fmtWhen(h.createdAt)} · {h.blogId} · {h.score}점 {h.grade}</option>)}
+          </select>
+          {data?.analysisId && <button type="button" className="text-xs text-[#8a99ad] underline-offset-2 hover:text-[#fb7185] hover:underline" onClick={() => removeRecord(data.analysisId!)}>이 기록 지우기</button>}
+          {data?.analyzedAt && <span className="text-xs text-[#56657a]">지금 보는 결과는 {fmtWhen(data.analyzedAt)}에 분석한 것입니다. 새로 보려면 분석하기를 누르세요.</span>}
+        </div>
+      )}
 
       {!data && !loading && <div className="mt-8"><Empty>아직 분석한 블로그가 없습니다. 위에 아이디를 넣고 분석하기를 누르세요.</Empty></div>}
 
@@ -163,6 +215,9 @@ export default function BlogAnalysisPage() {
                 {data.autoNotes.length > 0 && <>글 본문 자동 채점 중단: {data.autoNotes[0]}</>}
               </p>
             )}
+            {data.blog.mateTopic && (
+              <p className="mt-3 text-sm text-[#c8d3e0]">이 블로그의 주제는 {data.blog.topic}이고, 메이트 선정 주제로는 <b className="text-[#eef4fb]">{data.blog.mateTopic}</b>에 해당합니다. <Link href="/blog-check/mate" className="font-semibold text-[#22d3ee]">{data.blog.mateTopic} 메이트 순위 보기</Link></p>
+            )}
             <p className="mt-3 text-xs text-[#56657a]">공개 글 목록 {data.blog.listCount}건과 RSS {data.blog.rssCount}건을 읽었고, 쌓아 둔 글은 모두 {data.blog.storedCount}건입니다. 발행 현황은 최근 {d.stats.coverageDays}일 기준입니다.</p>
           </Card>
 
@@ -199,10 +254,11 @@ export default function BlogAnalysisPage() {
           <div id="detail" className="scroll-mt-20">
             <Card title="진단 상세">
               <div className="mb-5 flex flex-wrap gap-2" role="tablist">
-                {([["all", "종합"], ["a", "A. 최적화 지수"], ["b", "B. 메이트 적합도"], ["c", "C. 게시글 진단"]] as [Tab, string][]).map(([k, l]) => (
+                {([["all", "종합"], ["a", "A. 최적화 지수"], ["b", "B. 메이트 적합도"]] as [Tab, string][]).map(([k, l]) => (
                   <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
                     className={`min-h-[40px] rounded-xl px-4 text-sm font-semibold ${tab === k ? "bg-[#22d3ee] text-[#04141a]" : "bg-[#0f1620] text-[#8a99ad] hover:text-[#eef4fb]"}`}>{l}</button>
                 ))}
+                <button type="button" onClick={() => document.getElementById("posts")?.scrollIntoView({ behavior: "smooth" })} className="min-h-[40px] rounded-xl bg-[#0f1620] px-4 text-sm font-semibold text-[#8a99ad] hover:text-[#eef4fb]">C. 게시글 진단 ↓</button>
               </div>
               {tab === "all" && (
                 <div className="grid gap-5 md:grid-cols-2">
@@ -219,36 +275,69 @@ export default function BlogAnalysisPage() {
               )}
               {tab === "a" && <IndexDetail idx={d.a} />}
               {tab === "b" && <IndexDetail idx={d.b} />}
-              {tab === "c" && (
-                data.scoredAvg
-                  ? <div className="mx-auto max-w-sm text-center"><Gauge value={data.scoredAvg.total} size={260} /><p className="text-sm text-[#8a99ad]">최근 글 {data.scoredAvg.count}편의 평균입니다. 그중 {data.scoredAvg.ai}편은 AI 정밀 채점, 나머지는 본문을 읽어 규칙만으로 낸 추정 점수입니다. 분석할 때마다 새 글을 12편까지 더 채점합니다.</p></div>
-                  : <Empty>아직 채점한 글이 없습니다. 아래 표에서 진단을 누르면 본문을 자동으로 읽어 채점합니다.</Empty>
-              )}
             </Card>
           </div>
 
-          <Card title="최근 게시글 진단" right={<Link href="/blog-check/draft" className={btnGhostCls}>새 초안 진단</Link>}>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[720px] text-sm">
-                <thead><tr className="border-b border-[rgba(138,153,173,0.18)] text-left text-xs text-[#8a99ad]">
-                  <th className="py-2 pr-3 font-medium">제목</th><th className="px-2 font-medium">발행 전</th><th className="px-2 font-medium">발행 후</th><th className="px-2 font-medium">제목 점검</th><th className="px-2 font-medium">댓글+공감</th><th className="px-2 font-medium">발행일</th><th /></tr></thead>
-                <tbody>
-                  {data.recent.map((p) => (
-                    <tr key={p.url} className="border-b border-[rgba(138,153,173,0.1)]">
-                      <td className="py-2.5 pr-3"><a href={p.url} target="_blank" rel="noopener noreferrer" className="text-[#eef4fb] hover:text-[#22d3ee]">{p.title}</a><span className="ml-2 text-xs text-[#56657a]">{p.category}</span></td>
-                      <td className="px-2">{p.pre ? <GradeBadge grade={p.pre.grade} score={p.pre.total} /> : <span className="text-[#56657a]">–</span>}</td>
-                      <td className="whitespace-nowrap px-2">{p.post ? <><GradeBadge grade={p.post.grade} score={p.post.total} />{!p.post.ai && <span className="ml-1 text-[11px] text-[#56657a]">추정</span>}</> : <span className="text-[#56657a]">–</span>}</td>
-                      <td className="px-2 text-xs" style={{ color: p.quick.ok ? C.good : C.warn }}>{p.quick.ok ? "좋음" : p.quick.issues.join(", ")}</td>
-                      <td className="px-2 text-[#8a99ad]">{p.reactions ?? "–"}</td>
-                      <td className="whitespace-nowrap px-2 text-[#8a99ad]">{fmtDate(p.publishedAt)}</td>
-                      <td className="pl-2 text-right"><Link className="whitespace-nowrap font-semibold text-[#22d3ee]" href={`/blog-check/draft?stage=post&auto=1&title=${encodeURIComponent(p.title)}&url=${encodeURIComponent(p.url)}`}>진단</Link></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <p className="mt-3 text-xs text-[#56657a]">{data.recent.length}건 표시 중. 추정은 본문을 자동으로 읽어 규칙만으로 낸 점수입니다. 진단을 누르면 그 글을 AI로 정밀 채점해 고칠 문장까지 보여 줍니다.</p>
-          </Card>
+          <div id="posts" className="scroll-mt-20">
+            <Card title="C. 게시글 진단" right={<Link href="/blog-check/draft" className={btnGhostCls}>새 초안 진단</Link>}>
+              {data.scoredAvg ? (
+                <div className="grid items-center gap-4 md:grid-cols-2">
+                  <div className="mx-auto w-full max-w-[300px]"><Gauge value={data.scoredAvg.total} grade={gradeOf(data.scoredAvg.total)} size={300} /></div>
+                  {data.scoredAvg.axes && <div className="mx-auto w-full max-w-[320px]"><Radar labels={data.scoredAvg.axes.map((a) => a.label)} sets={[{ v: data.scoredAvg.axes.map((a) => a.ratio), color: C.cyan }]} /></div>}
+                </div>
+              ) : <Empty>아직 채점한 글이 없습니다. 분석하기를 누르면 최근 글의 본문을 읽어 채점합니다.</Empty>}
+              {data.scoredAvg && <p className="mt-2 text-xs text-[#8a99ad]">※ 최근 글 {data.scoredAvg.count}편의 평균입니다. {data.scoredAvg.ai}편은 AI 정밀 채점, 나머지는 본문을 읽어 규칙만으로 낸 추정 점수입니다.</p>}
+              <div className="mt-4 overflow-x-auto">
+                <table className="w-full min-w-[720px] text-sm">
+                  <thead><tr className="border-b border-[rgba(138,153,173,0.24)] text-left text-xs text-[#8a99ad]">
+                    <th className="py-2.5 pr-3 font-semibold">제목</th><th className="px-2 font-semibold">등급</th><th className="px-2 font-semibold">본문 신호</th><th className="px-2 font-semibold">고칠 점</th><th className="px-2 font-semibold">댓글+공감</th><th className="px-2 text-right font-semibold">진단</th></tr></thead>
+                  <tbody>
+                    {data.recent.slice(0, more ? 30 : 8).map((p) => {
+                      const n = p.fixes ? p.fixes.length : null;
+                      const open = openFix === p.url;
+                      const href = `/blog-check/draft?stage=post&auto=1&title=${encodeURIComponent(p.title)}&url=${encodeURIComponent(p.url)}`;
+                      return (
+                        <Fragment key={p.url}>
+                          <tr className={`border-b border-[rgba(138,153,173,0.1)] ${open ? "bg-[#0f1620]" : ""}`}>
+                            <td className="py-3 pr-3">
+                              <a href={p.url} target="_blank" rel="noopener noreferrer" className="font-bold text-[#eef4fb] hover:text-[#22d3ee]">{p.title}</a>
+                              <p className="mt-0.5 text-xs text-[#56657a]">{[fmtDate(p.publishedAt), p.category, p.pre ? `발행 전 ${p.pre.grade} ${p.pre.total}` : ""].filter(Boolean).join(" · ")}</p>
+                            </td>
+                            <td className="whitespace-nowrap px-2">{p.post ? <><GradeBadge grade={p.post.grade} score={p.post.total} />{!p.post.ai && <span className="ml-1 text-[11px] text-[#56657a]">추정</span>}</> : <span className="text-[#56657a]">–</span>}</td>
+                            <td className="whitespace-nowrap px-2 text-xs text-[#8a99ad]">{p.signals ? <><b className="text-[#c8d3e0]">{p.signals.chars.toLocaleString()}</b>자 · 사진 <b className="text-[#c8d3e0]">{p.signals.photos}</b>{p.signals.heads != null && <> · 소제목 <b className="text-[#c8d3e0]">{p.signals.heads}</b></>}</> : "–"}</td>
+                            <td className="px-2">{n == null ? <span className="text-xs text-[#56657a]">{p.post ? "다시 분석 필요" : "–"}</span> : n === 0 ? <span className="text-xs font-bold" style={{ color: C.good }}>없음</span> : (
+                              <button type="button" aria-expanded={open} onClick={() => setOpenFix(open ? "" : p.url)} className="whitespace-nowrap rounded-md px-2 py-1 text-xs font-bold hover:bg-[#1a2333]" style={{ color: n >= 3 ? C.bad : C.warn }}>{n}건 {open ? "▴" : "▾"}</button>
+                            )}</td>
+                            <td className="px-2 text-[#8a99ad]">{p.reactions ?? "–"}</td>
+                            <td className="pl-2 text-right"><Link className="whitespace-nowrap font-semibold text-[#22d3ee]" href={href}>진단</Link></td>
+                          </tr>
+                          {open && p.fixes && (
+                            <tr className="border-b border-[rgba(138,153,173,0.1)] bg-[#0f1620]">
+                              <td colSpan={6} className="px-4 pb-4 pt-1">
+                                <p className="text-xs font-bold" style={{ color: C.bad }}>고칠 점 {p.fixes.length}개</p>
+                                <ol className="mt-2 space-y-2.5 text-[13px] leading-relaxed text-[#c8d3e0]">
+                                  {p.fixes.map((f, i) => (
+                                    <li key={f.label} className="flex gap-2">
+                                      <b className="flex-none text-[#eef4fb]">{i + 1}.</b>
+                                      <span><b className="text-[#eef4fb]">{axisName(f.axis)} · {f.label}</b> <span className="text-[#8a99ad]">({f.got}/{f.max}점)</span><br />{f.text}</span>
+                                    </li>
+                                  ))}
+                                  {!p.quick.ok && <li className="flex gap-2"><b className="flex-none text-[#eef4fb]">+</b><span><b className="text-[#eef4fb]">제목 점검</b><br />{p.quick.issues.join(", ")}</span></li>}
+                                </ol>
+                                <p className="mt-3 text-xs text-[#8a99ad]">네이버 글쓰기에서 위 내용을 고친 뒤 다시 분석하면 점수가 갱신됩니다. <Link href={href} className="font-semibold text-[#22d3ee]">문장별 고친 예시까지 보기 (글 진단)</Link></p>
+                              </td>
+                            </tr>
+                          )}
+                        </Fragment>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              {data.recent.length > 8 && <button type="button" className={`${btnGhostCls} mt-4`} onClick={() => setMore((v) => !v)}>{more ? "접기" : `최신글 더보기 (+${Math.min(30, data.recent.length) - 8})`}</button>}
+              <p className="mt-3 text-xs text-[#56657a]">고칠 점은 본문을 읽어 규칙으로 찾은 것입니다. 분석할 때마다 새 글을 15편까지 더 읽습니다. 검색 노출 여부는 네이버가 공개하지 않아 표시하지 않습니다.</p>
+            </Card>
+          </div>
         </div>
       )}
     </div>

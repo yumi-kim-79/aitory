@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Bar, btnCls, btnGhostCls, Card, Empty, Gauge, GradeBadge, inputCls, Radar, useApi, C } from "@/components/blog-check/ui";
 import { AXES, PASS_LINE } from "@/lib/blog-check/rubric";
 import type { Finding, RuleMetrics, ScoredItem, SectionSignal } from "@/lib/blog-check/rules";
@@ -12,6 +12,9 @@ interface Result {
   titleAlternatives: string[]; missingAnswerItems: string[]; experienceQuestions: string[]; rank?: number | null; notes: string[];
 }
 interface Saved { id: string; stage: string; title: string; keyword: string; total: number; grade: string; axes: Record<string, number>; ai: boolean; rank: number | null; createdAt: string; perf: { comp?: string; cited?: string; bm?: string } }
+
+interface Usage { days: { date: string; claudeCalls: number; inputTokens: number; outputTokens: number; naverSearch: number; naverAd: number; usd: number }[]; total: { claudeCalls: number; inputTokens: number; outputTokens: number; naverSearch: number; naverAd: number; usd: number; krw: number }; perScore: { count: number; usd: number; krw: number } | null; limits: { naverSearchPerDay: number }; rates: { inputPerMTok: number; outputPerMTok: number; krwPerUsd: number } }
+const GRADE_ORDER = ["C", "C+", "B", "B+", "A"];
 
 const STEPS: [string, string][] = [["rules", "규칙 검사"], ["answers", "대표 답 수집"], ["scoring", "AI 채점"], ["saving", "저장"]];
 const axisLabel = (k: string) => AXES.find((a) => a.key === k)?.label || k;
@@ -31,9 +34,13 @@ export default function DraftPage() {
   const [error, setError] = useState("");
   const [res, setRes] = useState<Result | null>(null);
   const [saved, setSaved] = useState<Saved[]>([]);
+  const [usage, setUsage] = useState<Usage | null>(null);
+  const [fromBlog, setFromBlog] = useState(false);
+  const autoRan = useRef(false);
 
   const loadSaved = useCallback(async () => {
     try { const r = await api("/api/blog-check/scores"); const j = await r.json(); if (j.items) setSaved(j.items); } catch { /* 기록 없이도 쓸 수 있다 */ }
+    try { const r = await api("/api/blog-check/usage"); const j = await r.json(); if (j.total) setUsage(j); } catch { /* 사용량은 없어도 된다 */ }
   }, [api]);
 
   useEffect(() => {
@@ -42,10 +49,12 @@ export default function DraftPage() {
     if (q.get("title")) setTitle(q.get("title")!);
     if (q.get("url")) setUrl(q.get("url")!);
     loadSaved();
-    // 블로그 분석 표에서 "진단"으로 넘어오면 본문을 읽어 바로 채점한다
-    if (q.get("auto") === "1" && q.get("url")) {
-      window.history.replaceState(null, "", "/blog-check/draft");
-      run(true, { title: q.get("title") || "", url: q.get("url")! });
+    // 블로그 분석 표에서 "진단"으로 넘어오면 그 글의 본문을 읽어 규칙 진단 결과를 바로 보여 준다.
+    // AI 정밀 채점은 시간과 비용이 들어 버튼으로 따로 누르게 한다.
+    if (q.get("auto") === "1" && q.get("url") && !autoRan.current) {
+      autoRan.current = true;
+      setFromBlog(true);
+      run(false, { title: q.get("title") || "", url: q.get("url")! });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadSaved]);
@@ -89,6 +98,15 @@ export default function DraftPage() {
 
   // 같은 글의 발행 전 기록 (발행 후 결과와 비교)
   const pre = res?.stage === "post" ? saved.find((s) => s.stage === "pre" && (norm(s.title) === norm(res.title) || (!!res.keyword && s.keyword === res.keyword))) : null;
+  // 블로그메이트 등급을 적어 둔 글: 우리 등급과 순서가 얼마나 맞는지
+  const cmp = saved.filter((s) => s.perf.bm && s.ai).map((s) => ({ ...s, ours: GRADE_ORDER.indexOf(s.grade), bm: GRADE_ORDER.indexOf(s.perf.bm!) })).filter((s) => s.ours >= 0 && s.bm >= 0);
+  let pairs = 0, agree = 0;
+  for (let i = 0; i < cmp.length; i++) for (let j = i + 1; j < cmp.length; j++) {
+    if (cmp[i].bm === cmp[j].bm) continue;
+    pairs++;
+    if (Math.sign(cmp[i].total - cmp[j].total) === Math.sign(cmp[i].bm - cmp[j].bm)) agree++;
+  }
+  const off = cmp.filter((s) => Math.abs(s.ours - s.bm) >= 2);
   const pass = res ? res.total >= PASS_LINE : false;
   const sorted = res ? [...res.findings].sort((a, b) => AXES.findIndex((x) => x.key === a.axis) - AXES.findIndex((x) => x.key === b.axis)) : [];
 
@@ -134,7 +152,13 @@ export default function DraftPage() {
         </Card>
 
         <div className="space-y-5">
-          {!res && <Empty>원고를 넣고 채점하면 점수, 깎인 이유와 해당 문장, 제목 대안이 여기에 나옵니다.</Empty>}
+          {fromBlog && (
+            <div className="rounded-2xl border border-[rgba(34,211,238,0.35)] bg-[rgba(34,211,238,0.08)] px-5 py-4 text-sm text-[#c8d3e0]">
+              <p><b className="text-[#eef4fb]">블로그 분석에서 고른 글입니다.</b> {busy ? "본문을 읽어 진단하는 중입니다." : res ? (res.ai ? "AI 정밀 채점까지 마쳤습니다." : "본문을 읽어 규칙으로 진단한 결과입니다. AI 정밀 채점을 하면 문장마다 고친 예시와 제목 대안까지 나옵니다.") : "본문을 읽지 못했습니다. 왼쪽에 본문을 붙여넣고 채점해 주세요."}</p>
+              {res && !res.ai && !busy && <button type="button" className={`${btnCls} mt-3`} onClick={() => run(true)}>AI 정밀 채점 (10~30초)</button>}
+            </div>
+          )}
+          {!res && !fromBlog && <Empty>원고를 넣고 채점하면 점수, 깎인 이유와 해당 문장, 제목 대안이 여기에 나옵니다.</Empty>}
           {res && (
             <>
               <Card>
@@ -227,6 +251,34 @@ export default function DraftPage() {
                   <td className="px-2"><select aria-label="블로그메이트 등급" value={s.perf.bm || ""} onChange={(e) => patch(s.id, { ...s.perf, bm: e.target.value })} className={`${inputCls} !w-20 !py-1.5`}><option value="">–</option>{["A", "B+", "B", "C+", "C"].map((v) => <option key={v}>{v}</option>)}</select></td>
                 </tr>
               ))}</tbody></table></div>
+          )}
+        </Card>
+      </div>
+
+      <div className="mt-5 grid items-start gap-5 lg:grid-cols-2">
+        <Card title="블로그메이트 등급과 대조" right={<span className="text-xs text-[#8a99ad]">{cmp.length} / 30편</span>}>
+          {cmp.length === 0 ? <Empty>채점 기록 표에서 블로그메이트 등급을 넣으면, 우리 점수와 순서가 얼마나 맞는지 여기에 나옵니다. 30편이 모이면 배점을 고칩니다.</Empty> : (
+            <>
+              <div className="grid grid-cols-3 gap-3 text-center">
+                {([["대조한 글", `${cmp.length}편`], ["등급이 같은 글", `${cmp.filter((x) => x.ours === x.bm).length}편`], ["순서 일치율", pairs ? `${Math.round((agree / pairs) * 100)}%` : "–"]] as [string, string][]).map(([k, v]) => <div key={k} className="rounded-xl bg-[#0f1620] px-3 py-3"><p className="text-xs text-[#8a99ad]">{k}</p><p className="mt-1 text-xl font-bold text-[#eef4fb]">{v}</p></div>)}
+              </div>
+              <p className="mt-3 text-xs text-[#56657a]">순서 일치율은 블로그메이트 등급이 서로 다른 두 글을 골랐을 때, 우리 점수도 같은 쪽이 높은 비율입니다.</p>
+              {off.length > 0 && <><p className="mt-3 text-sm font-bold text-[#eef4fb]">두 등급 이상 어긋난 글</p>
+                <ul className="mt-1 space-y-1.5 text-sm">{off.map((x) => <li key={x.id} className="flex justify-between gap-3"><span className="text-[#c8d3e0]">{x.title}</span><span className="flex-none text-[#8a99ad]">우리 <b className="text-[#eef4fb]">{x.grade}</b> · 블로그메이트 <b className="text-[#eef4fb]">{x.perf.bm}</b></span></li>)}</ul></>}
+            </>
+          )}
+        </Card>
+        <Card title="사용량과 비용 (최근 30일)">
+          {!usage || usage.days.length === 0 ? <Empty>AI 채점이나 키워드 조회를 하면 사용량이 여기에 쌓입니다.</Empty> : (
+            <>
+              <div className="grid grid-cols-2 gap-3 text-center sm:grid-cols-4">
+                {([["AI 채점 1회당", usage.perScore ? `약 ${usage.perScore.krw.toLocaleString()}원` : "–"], ["Claude 비용 합계", `약 ${usage.total.krw.toLocaleString()}원`], ["Claude 호출", `${usage.total.claudeCalls}회`], ["네이버 검색 호출", `${usage.total.naverSearch}회`]] as [string, string][]).map(([k, v]) => <div key={k} className="rounded-xl bg-[#0f1620] px-3 py-3"><p className="text-xs text-[#8a99ad]">{k}</p><p className="mt-1 text-lg font-bold text-[#eef4fb]">{v}</p></div>)}
+              </div>
+              <div className="mt-3 overflow-x-auto"><table className="w-full text-sm">
+                <thead><tr className="border-b border-[rgba(138,153,173,0.18)] text-left text-xs text-[#8a99ad]"><th className="py-1.5 font-medium">날짜</th><th className="px-2 text-right font-medium">Claude</th><th className="px-2 text-right font-medium">입력 토큰</th><th className="px-2 text-right font-medium">출력 토큰</th><th className="px-2 text-right font-medium">네이버 검색</th><th className="px-2 text-right font-medium">검색광고</th></tr></thead>
+                <tbody>{usage.days.slice(0, 7).map((d) => <tr key={d.date} className="border-b border-[rgba(138,153,173,0.1)] tabular-nums"><td className="py-1.5 text-[#8a99ad]">{d.date.slice(5)}</td><td className="px-2 text-right text-[#eef4fb]">{d.claudeCalls}</td><td className="px-2 text-right text-[#eef4fb]">{d.inputTokens.toLocaleString()}</td><td className="px-2 text-right text-[#eef4fb]">{d.outputTokens.toLocaleString()}</td><td className="px-2 text-right text-[#eef4fb]">{d.naverSearch}</td><td className="px-2 text-right text-[#eef4fb]">{d.naverAd}</td></tr>)}</tbody></table></div>
+              <p className="mt-3 text-xs text-[#56657a]">비용은 입력 100만 토큰당 ${usage.rates.inputPerMTok}, 출력 ${usage.rates.outputPerMTok}, 환율 {usage.rates.krwPerUsd.toLocaleString()}원으로 계산한 추정치입니다. 네이버 검색은 하루 {usage.limits.naverSearchPerDay.toLocaleString()}회에서 멈춥니다.</p>
+            </>
           )}
         </Card>
       </div>

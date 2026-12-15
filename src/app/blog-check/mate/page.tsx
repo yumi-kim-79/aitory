@@ -1,10 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { btnCls, btnGhostCls, Card, Empty, inputCls, useApi } from "@/components/blog-check/ui";
+import { MATE_TOPICS, normalizeMateTopic } from "@/lib/blog-check/mate-topics";
+import { bookmarkletCode, parseMonthPair } from "@/lib/blog-check/ours-button";
+
+interface OursExtra { approx?: boolean; monthly?: { month: number; count: number } | null; basis?: { month: number; count: number } | null }
+const short = (n: number) => (n >= 1e8 ? `${+(n / 1e8).toFixed(1)}억` : n >= 1e4 ? `${+(n / 1e4).toFixed(1)}만` : n >= 1e3 ? `${+(n / 1e3).toFixed(1)}천` : String(n));
 
 interface Mate { nickname: string; blogId: string; citationsTotal: number }
-interface MateList { id: string; month: string; topic: string; mates: Mate[]; ours?: number | null }
+interface MateList { id: string; month: string; topic: string; mates: Mate[]; ours?: number | null; source?: string; collectedAt?: string }
 
 /** 붙여넣은 표에서 닉네임, 아이디, 누적 인용수를 읽는다. 각 줄에서 가장 큰 숫자가 인용수다. */
 function parsePaste(t: string): Mate[] {
@@ -29,26 +34,63 @@ export default function MatePage() {
   const [lists, setLists] = useState<MateList[]>([]);
   const [cur, setCur] = useState("");
   const [month, setMonth] = useState(thisMonth());
-  const [topic, setTopic] = useState("");
+  const [topic, setTopic] = useState<string>("IT/테크");
   const [paste, setPaste] = useState("");
   const [ours, setOurs] = useState("");
   const [open, setOpen] = useState(false);
   const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState("");
+  const [autoMsg, setAutoMsg] = useState("");
+  const [diag, setDiag] = useState("");
+  const [oursNote, setOursNote] = useState("");
+  const [help, setHelp] = useState(false);
+  const markRef = useRef<HTMLAnchorElement>(null);
+  const [extra, setExtra] = useState<OursExtra>({});
+  const saveOurs = async (v: string, source: "button" | "manual", more: OursExtra = {}) => {
+    const n = Number(v);
+    if (!v || !Number.isFinite(n) || n < 0) return;
+    try {
+      const r = await api("/api/blog-check/ours", { body: { citationsTotal: n, source, ...more } });
+      setExtra(more);
+      setOursNote(r.ok ? `${n.toLocaleString()} 저장됨 (오늘 날짜)` : "저장에 실패했습니다.");
+    } catch { setOursNote("저장에 실패했습니다."); }
+  };
+  // React는 javascript: 주소를 막으므로 단추 주소는 화면이 뜬 뒤 직접 넣는다
+  useEffect(() => { if (help && markRef.current) markRef.current.setAttribute("href", bookmarkletCode(window.location.origin)); }, [help]);
 
   const load = async (pick?: string) => {
     try {
       const j = await (await api("/api/blog-check/mates")).json();
-      const ls: MateList[] = j.lists || [];
+      const ls: MateList[] = (j.lists || []).map((l: MateList) => ({ ...l, topic: normalizeMateTopic(l.topic) }));
       setLists(ls);
-      const sel = ls.find((l) => l.id === pick) || ls[0];
-      if (sel) { setCur(sel.id); if (sel.ours != null) setOurs(String(sel.ours)); } else setOpen(true);
-    } catch { setOpen(true); }
+      if (pick) setCur(pick);
+    } catch { /* 명단 없이도 화면은 뜬다 */ }
   };
-  useEffect(() => { load(); /* 처음 한 번 */ // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    // 블로그 분석에서 판별한 주제를 먼저 보여 준다
+    try { const t = localStorage.getItem("blogcheck-mate-topic"); if (t && (MATE_TOPICS as readonly string[]).includes(t)) setTopic(t); } catch { /* 무시 */ }
+    try { const o = localStorage.getItem("blogcheck-ours"); if (o) setOurs(o); } catch { /* 무시 */ }
+    // 즐겨찾기 단추로 넘어온 숫자가 있으면 저장하고, 없으면 마지막으로 저장한 값을 불러온다
+    const q = new URLSearchParams(window.location.search).get("ours");
+    if (q && /^\d{1,12}$/.test(q)) {
+      setOurs(q);
+      try { localStorage.setItem("blogcheck-ours", q); } catch { /* 무시 */ }
+      window.history.replaceState(null, "", window.location.pathname);
+      const sp = new URLSearchParams(window.location.search);
+      saveOurs(q, "button", { approx: sp.get("approx") === "1", monthly: parseMonthPair(sp.get("m")), basis: parseMonthPair(sp.get("b")) });
+    } else {
+      api("/api/blog-check/ours").then((r) => r.json()).then((j) => {
+        if (j.latest?.citationsTotal != null) { setOurs(String(j.latest.citationsTotal)); setOursNote(`${j.latest.date} 기록`); setExtra({ approx: j.latest.approx, monthly: j.latest.monthly, basis: j.latest.basis }); }
+      }).catch(() => { /* 기록이 없어도 화면은 뜬다 */ });
+    }
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const list = lists.find((l) => l.id === cur);
-  const prev = list && lists.filter((l) => l.topic === list.topic && l.month < list.month)[0];
+  const ofTopic = lists.filter((l) => l.topic === topic).sort((x, y) => y.month.localeCompare(x.month));
+  const move = (d: number) => { const i = MATE_TOPICS.indexOf(topic as (typeof MATE_TOPICS)[number]); setTopic(MATE_TOPICS[(i + d + MATE_TOPICS.length) % MATE_TOPICS.length]); setCur(""); };
+  const list = ofTopic.find((l) => l.id === cur) || ofTopic[0];
+  const prev = list && ofTopic.filter((l) => l.month < list.month)[0];
   const months = list ? lists.filter((l) => l.topic === list.topic).map((l) => l.month).sort() : [];
   const oursN = Number(ours) || 0;
   const rows = useMemo(() => {
@@ -68,6 +110,20 @@ export default function MatePage() {
     if (!r.ok) { setMsg(j.error || "저장에 실패했습니다."); return; }
     setPaste(""); setOpen(false); await load(j.id);
   };
+  const collect = async (all: boolean) => {
+    setBusy(all ? "all" : "one"); setAutoMsg(""); setDiag("");
+    try {
+      const r = await api("/api/blog-check/mates/collect", { body: { month, topic, all } });
+      const j = await r.json();
+      if (!r.ok) { setAutoMsg(j.error || "가져오기에 실패했습니다."); return; }
+      const rs: { topic: string; ok: boolean; id?: string; count: number; reason?: string; topicNameSeen?: string | null; debug?: unknown }[] = j.results || [];
+      const ok = rs.filter((x) => x.ok);
+      const bad = rs.filter((x) => !x.ok);
+      setAutoMsg(`${ok.length}개 주제 ${ok.reduce((n, x) => n + x.count, 0)}명을 가져왔습니다.${bad.length ? ` 실패 ${bad.length}개: ${bad[0].reason}` : ""}`);
+      if (bad.length) setDiag(JSON.stringify(bad[0], null, 1));
+      await load(ok.find((x) => x.topic === topic)?.id);
+    } catch (e) { setAutoMsg(e instanceof Error ? e.message : "가져오기에 실패했습니다."); } finally { setBusy(""); }
+  };
   const change = (prevList: MateList | undefined, m: Mate, rank: number) => {
     if (!prevList || !m.blogId) return null;
     const sorted = [...prevList.mates].sort((a, b) => b.citationsTotal - a.citationsTotal);
@@ -83,21 +139,59 @@ export default function MatePage() {
       <p className="mt-2 text-sm text-[#8a99ad]">선정된 블로그를 누적 인용수 순으로 보고, 우리 블로그가 지금 몇 위쯤인지 끼워 넣어 봅니다. 네이버 공식 순위가 아니라 공개된 인용수를 정렬한 목록입니다.</p>
 
       <div className="mt-5 flex flex-wrap items-end gap-3">
-        <label className="text-xs text-[#8a99ad]">주제와 월
-          <select id="mate-list" className={`${inputCls} mt-1 min-w-[14em]`} value={cur} onChange={(e) => setCur(e.target.value)}>
-            {lists.length === 0 && <option value="">저장된 명단 없음</option>}
-            {lists.map((l) => <option key={l.id} value={l.id}>{l.topic} · {l.month} ({l.mates.length}명)</option>)}
+        <div className="text-xs text-[#8a99ad]">주제
+          <div className="mt-1 flex items-center gap-1.5">
+            <button type="button" aria-label="이전 주제" className={`${btnGhostCls} !px-3`} onClick={() => move(-1)}>‹</button>
+            <select id="mate-topic-sel" aria-label="주제" className={`${inputCls} min-w-[10em]`} value={topic} onChange={(e) => { setTopic(e.target.value); setCur(""); }}>
+              {MATE_TOPICS.map((t) => <option key={t} value={t}>{t}{lists.some((l) => l.topic === t) ? "" : " (명단 없음)"}</option>)}
+            </select>
+            <button type="button" aria-label="다음 주제" className={`${btnGhostCls} !px-3`} onClick={() => move(1)}>›</button>
+          </div>
+        </div>
+        <label className="text-xs text-[#8a99ad]">선정 월
+          <select id="mate-list" className={`${inputCls} mt-1 min-w-[9em]`} value={list?.id || ""} onChange={(e) => setCur(e.target.value)}>
+            {ofTopic.length === 0 && <option value="">없음</option>}
+            {ofTopic.map((l) => <option key={l.id} value={l.id}>{l.month} ({l.mates.length}명)</option>)}
           </select></label>
         <label className="text-xs text-[#8a99ad]">우리 블로그 누적 인용수
-          <input id="mate-ours" type="number" min={0} className={`${inputCls} mt-1 !w-44`} value={ours} onChange={(e) => setOurs(e.target.value)} /></label>
-        <button type="button" className={btnGhostCls} onClick={() => setOpen((v) => !v)}>{open ? "가져오기 닫기" : "명단 붙여넣기"}</button>
+          <input id="mate-ours" type="number" min={0} className={`${inputCls} mt-1 !w-44`} value={ours} onChange={(e) => { setOurs(e.target.value); try { localStorage.setItem("blogcheck-ours", e.target.value); } catch { /* 무시 */ } }} onBlur={(e) => saveOurs(e.target.value, "manual")} />
+          {oursNote && <span className="mt-1 block text-[11px] text-[#56657a]">{oursNote}</span>}</label>
+        <button type="button" className={btnCls} disabled={!!busy} onClick={() => collect(false)}>{busy === "one" ? "가져오는 중…" : "이 주제 자동 가져오기"}</button>
+        <button type="button" className={btnGhostCls} disabled={!!busy} onClick={() => collect(true)}>{busy === "all" ? "가져오는 중…" : "전체 주제 가져오기"}</button>
+        <button type="button" className={btnGhostCls} onClick={() => setOpen((v) => !v)}>{open ? "붙여넣기 닫기" : "명단 붙여넣기"}</button>
       </div>
+      <button type="button" className="mt-3 text-xs text-[#22d3ee] underline-offset-2 hover:underline" onClick={() => setHelp((v) => !v)}>{help ? "인용수 가져오기 단추 닫기" : "우리 블로그 인용수를 버튼 한 번으로 가져오기"}</button>
+      {help && (
+        <Card className="mt-3" title="인용수 가져오기 단추">
+          <ol className="list-decimal space-y-1.5 pl-5 text-sm text-[#c8d3e0]">
+            <li>아래 단추를 브라우저 <b className="text-[#eef4fb]">즐겨찾기 막대</b>로 끌어다 놓습니다. (막대가 안 보이면 Cmd+Shift+B)</li>
+            <li>네이버에 로그인한 상태로 내 블로그 홈을 열고, 프로필 아래 <b className="text-[#eef4fb]">인용</b> 배지를 눌러 팝업을 띄웁니다. (팝업을 띄워야 월별 수치도 함께 읽습니다)</li>
+            <li>즐겨찾기 막대의 단추를 누르면 이 화면이 새 탭으로 열리면서 숫자가 오늘 날짜로 저장됩니다.</li>
+          </ol>
+          <p className="mt-3"><a ref={markRef} href="#" onClick={(e) => e.preventDefault()} className="inline-block cursor-grab rounded-lg border border-[#22d3ee] px-4 py-2 text-sm font-bold text-[#22d3ee]">인용수 가져오기</a></p>
+          <p className="mt-3 text-xs text-[#56657a]">단추는 화면에 보이는 글자에서 숫자 하나만 읽습니다. 로그인 정보는 읽거나 보내지 않습니다. 네이버가 만·천 단위로 줄여 보여 주므로 저장되는 값은 어림수입니다.</p>
+        </Card>
+      )}
+      {(extra.approx || extra.monthly || extra.basis) && (
+        <p className="mt-3 text-xs text-[#8a99ad]">
+          {extra.monthly && <>{extra.monthly.month}월 인용수 <b className="text-[#eef4fb]">{short(extra.monthly.count)}</b> · </>}
+          {extra.basis && <>{extra.basis.month}월 인용수(선정 기준) <b className="text-[#eef4fb]">{short(extra.basis.count)}</b> · </>}
+          {extra.approx && "네이버가 만·천 단위로 줄여 보여 주는 값이라 어림수입니다."}
+        </p>
+      )}
+      {autoMsg && <p className="mt-3 text-sm text-[#c8d3e0]">{autoMsg}</p>}
+      {diag && (
+        <div className="mt-2">
+          <p className="text-xs text-[#fbbf24]">아래 기록을 그대로 복사해 보내 주시면 주소와 형식을 맞출 수 있습니다. 공개 화면의 자료만 담겨 있습니다.</p>
+          <textarea readOnly rows={8} className={`${inputCls} mt-1 font-mono text-xs`} value={diag} aria-label="가져오기 기록" onFocus={(e) => e.currentTarget.select()} />
+        </div>
+      )}
 
       {open && (
         <Card className="mt-5" title="명단 붙여넣기 가져오기">
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="text-xs text-[#8a99ad]">선정 월<input id="mate-month" type="month" className={`${inputCls} mt-1`} value={month} onChange={(e) => setMonth(e.target.value)} /></label>
-            <label className="text-xs text-[#8a99ad]">주제<input id="mate-topic" className={`${inputCls} mt-1`} value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="예: IT·테크" /></label>
+            <p className="self-end pb-2.5 text-sm text-[#c8d3e0]">위에서 고른 주제 <b className="text-[#eef4fb]">{topic}</b>의 명단으로 저장합니다.</p>
           </div>
           <textarea id="mate-paste" rows={8} className={`${inputCls} mt-3`} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={"표를 복사해 그대로 붙여넣으세요.\n한 줄에 한 블로그: 닉네임, 아이디, 누적 인용수"} aria-label="메이트 명단" />
           <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -109,7 +203,7 @@ export default function MatePage() {
       )}
 
       <div className="mt-6">
-        {!list ? <Empty>아직 저장된 명단이 없습니다. 명단 붙여넣기로 첫 자료를 넣어 주세요.</Empty> : (
+        {!list ? <Empty>{topic} 주제는 아직 저장된 명단이 없습니다. 자동 가져오기를 누르거나 명단 붙여넣기로 넣어 주세요.</Empty> : (
           <>
             {oursN > 0 && (
               <div className="mb-5 grid gap-3 sm:grid-cols-3">
@@ -131,7 +225,7 @@ export default function MatePage() {
                     <td className="px-2">{!m.us && <span className="flex flex-wrap gap-1">{months.map((mo) => { const on = lists.find((l) => l.topic === list.topic && l.month === mo)?.mates.some((x) => x.blogId && x.blogId === m.blogId); return <span key={mo} className={`rounded px-1.5 text-[11px] font-bold ${on ? "bg-[#22d3ee] text-[#04141a]" : "bg-[#1a2333] text-[#56657a]"}`}>{Number(mo.slice(5))}</span>; })}</span>}</td>
                   </tr>
                 ))}</tbody></table></div>
-              <p className="mt-3 text-xs text-[#56657a]">{list.mates.length} / {list.mates.length}명 표시 중. 선정은 두 달 전 인용수 기준이라 실제 결과와 다를 수 있습니다.</p>
+              <p className="mt-3 text-xs text-[#56657a]">{list.mates.length}명 표시 중.{list.collectedAt ? ` ${list.source === "auto" ? "자동 수집" : "붙여넣기"} ${new Date(list.collectedAt).toLocaleDateString("ko-KR")}.` : ""} 선정은 두 달 전 인용수 기준이라 실제 결과와 다를 수 있습니다.</p>
             </Card>
           </>
         )}

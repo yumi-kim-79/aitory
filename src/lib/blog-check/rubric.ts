@@ -94,3 +94,6 @@ export const BLOG_B = {
   charsPerPhoto: 150,
 };
 export const OVERALL_WEIGHT = { a: 0.7, b: 0.3 };
+
+// 비용 추정에 쓰는 단가 (USD, 100만 토큰당). 실제 청구서와 다르면 여기만 고친다.
+export const COST = { inputPerMTok: 3, outputPerMTok: 15, krwPerUsd: 1400 };

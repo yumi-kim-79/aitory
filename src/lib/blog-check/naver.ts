@@ -17,14 +17,23 @@ export function naverAdReady() {
   return !!(process.env.NAVER_AD_ACCESS_LICENSE && process.env.NAVER_AD_SECRET_KEY && process.env.NAVER_AD_CUSTOMER_ID);
 }
 
-async function bumpUsage(field: "naverSearch" | "naverAd" | "claudeCalls", n = 1) {
+async function bumpUsage(field: "naverSearch" | "naverAd", n = 1) {
   try {
     await adminDb.collection("blogcheck_usage").doc(kstToday()).set({ [field]: FieldValue.increment(n) }, { merge: true });
   } catch (e) {
     console.error("[blog-check] 사용량 기록 실패:", e instanceof Error ? e.message : e);
   }
 }
-export const bumpClaudeUsage = () => bumpUsage("claudeCalls");
+export async function bumpClaudeUsage(inputTokens = 0, outputTokens = 0) {
+  try {
+    await adminDb.collection("blogcheck_usage").doc(kstToday()).set(
+      { claudeCalls: FieldValue.increment(1), claudeInputTokens: FieldValue.increment(inputTokens), claudeOutputTokens: FieldValue.increment(outputTokens) },
+      { merge: true },
+    );
+  } catch (e) {
+    console.error("[blog-check] 사용량 기록 실패:", e instanceof Error ? e.message : e);
+  }
+}
 
 async function searchUsedToday(): Promise<number> {
   try {
@@ -118,4 +127,36 @@ export async function keywordGap(keyword: string, now = Date.now()): Promise<Key
   const verdict = crowded ? "경쟁 셈 — 더 구체적으로 좁히기" : gap && demand ? "1순위(빈틈+수요)" : gap ? "빈틈이지만 수요 확인 필요" : demand ? "보통(수요 있음)" : "보통";
   const refreshNote = topPostAgesDays.length >= 5 && topPostAgesDays.every((d) => d <= 7) ? "최신 글 경쟁, 1~2주마다 갱신 필요" : "";
   return { keyword, titleMatch100: matched.length, match30d, match7d, newPostsPerDay, news24h, monthlyVolume: vol, topPostAgesDays, verdict, refreshNote };
+}
+
+export interface TrendSeries { title: string; data: { period: string; ratio: number }[] }
+
+/** 데이터랩 검색어트렌드 (API HUB). 검색어는 최대 5개, 각 검색어의 상대 검색량(최고 100)을 돌려준다. */
+export async function searchTrend(keywords: string[], days = 90): Promise<TrendSeries[]> {
+  if (!naverSearchReady()) throw new Error("네이버 검색 API 키가 설정되지 않았습니다.");
+  const end = new Date(Date.now() + 9 * 3600000 - 86400000);
+  const start = new Date(end.getTime() - days * 86400000);
+  const res = await fetch("https://naverapihub.apigw.ntruss.com/search-trend/v1/search", {
+    method: "POST",
+    headers: {
+      "X-NCP-APIGW-API-KEY-ID": process.env.NAVER_HUB_CLIENT_ID!,
+      "X-NCP-APIGW-API-KEY": process.env.NAVER_HUB_CLIENT_SECRET!,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      startDate: start.toISOString().slice(0, 10),
+      endDate: end.toISOString().slice(0, 10),
+      timeUnit: days > 120 ? "week" : "date",
+      keywordGroups: keywords.slice(0, 5).map((k) => ({ groupName: k, keywords: [k] })),
+    }),
+    cache: "no-store",
+  });
+  await bumpUsage("naverSearch");
+  if (!res.ok) {
+    const body = (await res.text()).replace(/\s+/g, " ").slice(0, 160);
+    if ([401, 403, 404].includes(res.status)) throw new Error(`검색어트렌드 API를 쓸 수 없습니다 (${res.status}). NAVER API HUB의 Application에 Data Lab(검색어 트렌드)이 추가돼 있는지 확인하세요. 응답: ${body}`);
+    throw new Error(`검색어트렌드 API 오류 (${res.status}): ${body}`);
+  }
+  const data = (await res.json()) as { results?: { title: string; data: { period: string; ratio: number }[] }[] };
+  return (data.results || []).map((r) => ({ title: r.title, data: r.data || [] }));
 }
