@@ -1,0 +1,110 @@
+import Anthropic from "@anthropic-ai/sdk";
+import { adminDb } from "@/lib/firebase-admin";
+import { requireAdmin } from "@/lib/blog-check/guard";
+import { DraftInput, Finding, runRules, summarize } from "@/lib/blog-check/rules";
+import { AiResult, buildAnswerItemsPrompt, buildScoringPrompt, parseJsonLoose, SCORING_MODEL, SCORING_SYSTEM } from "@/lib/blog-check/prompt";
+import { bumpClaudeUsage, naverSearch, naverSearchReady } from "@/lib/blog-check/naver";
+import { AxisKey, RUBRIC_VERSION } from "@/lib/blog-check/rubric";
+
+export const maxDuration = 120;
+
+const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+const norm = (s: string) => s.replace(/\s+/g, "");
+
+async function ask(prompt: string, system?: string, maxTokens = 3000): Promise<string> {
+  const res = await client.messages.create({
+    model: SCORING_MODEL,
+    max_tokens: maxTokens,
+    temperature: 0,
+    ...(system ? { system } : {}),
+    messages: [{ role: "user", content: prompt }],
+  });
+  await bumpClaudeUsage();
+  return res.content.map((b) => (b.type === "text" ? b.text : "")).join("");
+}
+
+/** 진행 단계를 한 줄씩(JSON) 스트리밍으로 보낸다: {step} ... {done} 또는 {error} */
+export async function POST(request: Request) {
+  const auth = await requireAdmin(request);
+  if (auth instanceof Response) return auth;
+
+  const body = (await request.json()) as DraftInput & { url?: string; useAi?: boolean; save?: boolean };
+  if (!body.title?.trim() || !body.body?.trim()) return Response.json({ error: "제목과 본문을 넣어 주세요." }, { status: 400 });
+  const input: DraftInput = { title: body.title.trim(), body: body.body, keyword: body.keyword?.trim(), stage: body.stage === "post" ? "post" : "pre", kind: body.kind, photosManual: body.photosManual ?? null };
+
+  const encoder = new TextEncoder();
+  const readable = new ReadableStream({
+    async start(controller) {
+      const send = (o: unknown) => controller.enqueue(encoder.encode(JSON.stringify(o) + "\n"));
+      try {
+        send({ step: "rules" });
+        const rule = runRules(input);
+        let ai: AiResult | null = null;
+        let rank: number | null | undefined;
+        let answerItems: string[] | null = null;
+        const notes: string[] = [];
+
+        if (body.useAi !== false) {
+          if (input.keyword && naverSearchReady()) {
+            send({ step: "answers" });
+            try {
+              const tops = await naverSearch("blog", input.keyword, "sim", 100);
+              answerItems = parseJsonLoose<string[]>(await ask(buildAnswerItemsPrompt(input.keyword, tops.slice(0, 10)), undefined, 500), "[");
+              if (input.stage === "post" && body.url) {
+                const logNo = body.url.match(/(\d{9,})/)?.[1];
+                const idx = logNo ? tops.findIndex((t) => t.link.includes(logNo)) : -1;
+                rank = idx >= 0 ? idx + 1 : null;
+              }
+            } catch (e) {
+              notes.push("대표 답 수집 실패: " + (e instanceof Error ? e.message : String(e)));
+            }
+          } else if (input.keyword) {
+            notes.push("네이버 검색 API 키가 없어 대표 답은 AI가 아는 범위에서 판단했고, 검색 순위는 확인하지 못했습니다.");
+          }
+          send({ step: "scoring" });
+          const today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+          ai = parseJsonLoose<AiResult>(await ask(buildScoringPrompt(input, rule, answerItems, today), SCORING_SYSTEM), "{");
+          if (!ai?.scores) { ai = null; notes.push("AI 응답을 읽지 못해 규칙 점수만 냈습니다."); }
+        }
+
+        const summary = summarize(rule, ai?.scores || null, !!input.keyword);
+        const bodyN = norm(rule.cleanText + input.title);
+        const aiFindings: Finding[] = (ai?.findings || [])
+          .filter((f) => f?.reason)
+          .map((f) => ({ axis: f.axis as AxisKey, by: "ai" as const, reason: f.reason, quote: f.quote && bodyN.includes(norm(f.quote).slice(0, 25)) ? f.quote : undefined, fix: f.fix || undefined, ask: f.ask || undefined }));
+        const findings = [...rule.findings, ...aiFindings];
+        const result = {
+          id: "",
+          stage: input.stage, title: input.title, keyword: input.keyword || "", kind: input.kind || "", url: body.url || "",
+          total: summary.total, grade: summary.grade, axes: summary.axes, items: summary.items, ai: summary.ai,
+          findings, metrics: rule.metrics, sections: rule.sections,
+          titleAlternatives: (ai?.titleAlternatives || []).filter(Boolean).slice(0, 3),
+          missingAnswerItems: ai?.missingAnswerItems || [], answerItems: answerItems || [],
+          experienceQuestions: ai?.experienceQuestions || [],
+          rank: rank === undefined ? undefined : rank, notes,
+          rubricVersion: RUBRIC_VERSION, model: ai ? SCORING_MODEL : "", createdAt: new Date().toISOString(),
+        };
+
+        if (body.save !== false) {
+          send({ step: "saving" });
+          try {
+            const { id: _omit, items: _items, sections: _sections, rank: r, ...doc } = result;
+            void _omit; void _items; void _sections;
+            const ref = await adminDb.collection("blogcheck_scores").add({ ...doc, rank: r ?? null, photos: rule.metrics.imgN, findingCount: findings.length, userId: auth.userId });
+            result.id = ref.id;
+          } catch (e) {
+            notes.push("기록 저장 실패: " + (e instanceof Error ? e.message : String(e)));
+          }
+        }
+        send({ done: result });
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        console.error("[blog-check/draft] 에러:", msg);
+        send({ error: msg });
+      } finally {
+        controller.close();
+      }
+    },
+  });
+  return new Response(readable, { headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-cache, no-transform" } });
+}
