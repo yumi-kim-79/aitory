@@ -32,7 +32,7 @@ async function getJson(path: string, blogId: string): Promise<Obj> {
   return isObj(j.result) ? j.result : j;
 }
 
-export interface NaverPostItem { logNo: string; title: string; publishedAt: string; category: string; comments: number; likes: number; summary: string }
+export interface NaverPostItem { logNo: string; title: string; publishedAt: string; category: string; comments: number; likes: number; summary: string; topic?: string }
 export interface NaverBlogInfo {
   nickname?: string;
   blogName?: string;
@@ -63,6 +63,8 @@ function toItem(x: unknown): NaverPostItem | null {
     comments: pickNum(x, ["commentCnt", "commentCount"]) || 0,
     likes: pickNum(x, ["sympathyCnt", "sympathyCount"]) || 0,
     summary: stripTags(pickStr(x, ["briefContents", "contents"]) || ""),
+    // 글의 네이버 주제(디렉터리). 응답에 있을 때만 채운다.
+    topic: pickStr(x, ["directoryName", "postDirectoryName", "blogDirectoryName", "topicName"]) || undefined,
   };
 }
 async function postPage(blogId: string, page: number): Promise<NaverPostItem[]> {
@@ -152,7 +154,18 @@ export async function fetchNaverBlogInfo(blogId: string, days = 37, maxPages = 1
   return out;
 }
 
-export interface NaverPostBody { title: string; text: string; photos: number; videos: number; chars: number }
+/** 글 화면에 들어 있는 네이버 주제(예: IT·컴퓨터)를 찾는다. 2026-12 실제 화면에서 확인한 형태 순서대로 본다. */
+export function topicFromHtml(html: string): string | undefined {
+  const clean = (v: string) => v.replace(/\\+u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/\s+/g, " ").trim();
+  const a = html.match(/[^_a-zA-Z]directory_name\\?["']\s*:\s*\\?["']((?:[^"'\\<>{}]|\\+u[0-9a-fA-F]{4}){1,40})/)?.[1];
+  if (a && clean(a)) return clean(a);
+  const b = html.match(/directoryName\s*=\s*\\?["']([^"'\\&<>]{1,90})/)?.[1];
+  if (b) { try { const d = clean(decodeURIComponent(b)); if (d) return d; } catch { /* 풀 수 없는 값이면 다음 형태로 넘어간다 */ } }
+  const c = html.match(/"(?:directoryName|postDirectoryName|blogDirectoryName)"\s*:\s*"([^"]{1,30})"/)?.[1];
+  return c && clean(c) ? clean(c) : undefined;
+}
+
+export interface NaverPostBody { title: string; text: string; photos: number; videos: number; chars: number; topic?: string }
 
 /** 글 한 편의 본문을 읽어 채점용 텍스트로 바꾼다. 인용구·소제목은 "## "로, 사진은 개수로 센다. */
 export async function fetchNaverPost(blogId: string, logNo: string): Promise<NaverPostBody> {
@@ -191,7 +204,9 @@ export async function fetchNaverPost(blogId: string, logNo: string): Promise<Nav
     text = stripTags(old.replace(/<\/(p|div)>/gi, "\n"));
   }
   if (!text) throw new Error("글 본문을 읽지 못했습니다. 비공개 글이거나 화면 형식이 바뀌었을 수 있습니다. 본문을 붙여넣어 주세요.");
-  return { title, text, photos, videos, chars: text.replace(/\s/g, "").length };
+  // 글의 네이버 주제(디렉터리 이름)가 화면 자료에 들어 있으면 함께 돌려준다
+  const topic = topicFromHtml(html);
+  return { title, text, photos, videos, chars: text.replace(/\s/g, "").length, topic: topic || undefined };
 }
 
 export function parsePostUrl(url: string): { blogId: string; logNo: string } | null {
@@ -199,4 +214,34 @@ export function parsePostUrl(url: string): { blogId: string; logNo: string } | n
   if (a) return { blogId: a[1], logNo: a[2] };
   const b = url.match(/blogId=([A-Za-z0-9_-]+).*logNo=(\d{9,})/);
   return b ? { blogId: b[1], logNo: b[2] } : null;
+}
+
+/**
+ * 응답 형식 확인용: 최신 글 1건의 목록 자료 원본과, 그 글 화면에서 주제·분류와 관련돼 보이는 조각을 돌려준다.
+ * 공개 자료만 담는다. 블로그 분석 화면 주소에 ?debug=1을 붙였을 때만 쓴다.
+ */
+export async function fetchRawSample(blogId: string): Promise<{ item: string; itemKeys: string[]; hints: string[]; note?: string }> {
+  const out = { item: "", itemKeys: [] as string[], hints: [] as string[], note: undefined as string | undefined };
+  try {
+    const r = await getJson(`/api/blogs/${blogId}/post-list?categoryNo=0&itemCount=1&page=1`, blogId);
+    const arr = Array.isArray(r.items) ? r.items : Array.isArray(r.postList) ? r.postList : [];
+    const first = arr[0];
+    if (isObj(first)) {
+      out.itemKeys = Object.keys(first);
+      out.item = JSON.stringify(first).slice(0, 2500);
+      const logNo = String(first.logNo ?? "");
+      if (/^\d+$/.test(logNo)) {
+        const res = await fetch(`${M}/PostView.naver?blogId=${blogId}&logNo=${logNo}`, { headers: { "User-Agent": UA, Referer: `${M}/${blogId}` }, cache: "no-store" });
+        const html = await res.text();
+        const seen = new Set<string>();
+        for (const m of html.matchAll(/[A-Za-z_]*(?:[Dd]irectory|[Tt]opic|[Tt]heme|[Ss]ubject)[A-Za-z_]*["']?\s*[:=]\s*["']?[^,"'<>{}\n]{0,40}/g)) {
+          const t = m[0].replace(/\s+/g, " ").trim();
+          if (!seen.has(t)) { seen.add(t); out.hints.push(t); }
+          if (out.hints.length >= 40) break;
+        }
+        for (const m of html.matchAll(/<meta[^>]+(?:property|name)="([^"]*(?:section|category|tag|blog)[^"]*)"[^>]*content="([^"]{0,80})"/gi)) out.hints.push(`meta ${m[1]} = ${m[2]}`);
+      }
+    } else out.note = `글 목록 응답에 글이 없습니다. 키: ${Object.keys(r).join(", ")}`;
+  } catch (e) { out.note = e instanceof Error ? e.message : String(e); }
+  return out;
 }

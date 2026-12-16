@@ -27,6 +27,7 @@ interface Result {
   diagnosis: BlogDiagnosis;
   scoredAvg: { count: number; total: number; ai: number; axes?: { key: string; label: string; ratio: number }[] } | null;
   recent: Recent[];
+  debug?: unknown;
   analysisId?: string | null;
   analyzedAt?: string;
 }
@@ -118,7 +119,8 @@ export default function BlogAnalysisPage() {
     if (!blog.trim() || loading) return;
     setLoading(true); setError("");
     try {
-      const res = await api("/api/blog-check/blog", { body: { blog, manual: m } });
+      const debug = new URLSearchParams(window.location.search).get("debug") === "1";
+      const res = await api("/api/blog-check/blog", { body: { blog, manual: m, ...(debug ? { debug: true } : {}) } });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "분석에 실패했습니다.");
       setData(json); setOpenFix(""); setMore(false);
@@ -173,6 +175,7 @@ export default function BlogAnalysisPage() {
 
       {!data && !loading && <div className="mt-8"><Empty>아직 분석한 블로그가 없습니다. 위에 아이디를 넣고 분석하기를 누르세요.</Empty></div>}
 
+      {data?.debug != null && <pre id="blog-debug" className="mt-4 max-h-96 overflow-auto whitespace-pre-wrap break-all rounded-xl bg-[#0f1620] p-4 text-xs text-[#c8d3e0]">{JSON.stringify(data.debug, null, 1)}</pre>}
       {data && d && info && (
         <div className="mt-6 space-y-5">
           <Card title={<>{data.blog.title || data.blog.blogId} <span className="ml-1 text-xs font-normal text-[#8a99ad]">{[data.blog.nickname, data.blog.blogId, data.blog.topic].filter(Boolean).join(" · ")}</span></>}

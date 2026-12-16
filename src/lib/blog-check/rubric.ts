@@ -77,9 +77,12 @@ export const BLOG_A = {
   ],
   fullYears: 3,
   fullPosts: 1095,
+  // 전문성 25점 안에서 운영 기간과 게시물 수의 몫
+  yearsMax: 15,
+  postsMax: 10,
   neighborGoal: 5000,
   viewGoalPerDay: 1000,
-  reactionGoalPerPost: 20,
+  reactionGoalPerPost: 50,
 };
 export const BLOG_B = {
   label: "메이트 적합도",
@@ -92,8 +95,32 @@ export const BLOG_B = {
   ],
   fullPhotos: 14,
   charsPerPhoto: 150,
+  fullHeads: 3,
+  infoScale: 0.8, // 우리 정보성 점수가 실측 두 곳에서 12~23점 높게 나와 낮춰 맞춘다
 };
 export const OVERALL_WEIGHT = { a: 0.7, b: 0.3 };
+
+// 블로그 단위 지수의 등급. 글 한 편 채점(90점 발행 기준)과는 눈금이 다르다.
+export const BLOG_GRADES: [number, string][] = [[85, "A+"], [80, "A"], [75, "A-"], [70, "B+"], [65, "B"], [60, "B-"], [50, "C+"], [40, "C"], [0, "D"]];
+export function blogGradeOf(score: number): string {
+  return (BLOG_GRADES.find(([min]) => score >= min) || BLOG_GRADES[BLOG_GRADES.length - 1])[1];
+}
+/**
+ * 최근 7일 인기글 조회수 합을 0~10단계로 바꾼다. 10배 늘 때마다 약 3단계 오른다.
+ * 기준점: 조회수 합 770회 안팎이 5단계, 3,300회 안팎이 7단계.
+ */
+export function viewStage(views: number): number {
+  if (!(views > 0)) return 0;
+  return Math.max(0, Math.min(10, Math.round(3.1 * Math.log10(views) - 3.94)));
+}
+/**
+ * 인기글 조회수를 읽지 못할 때 주간 방문자 수로 어림한다. 방문자가 많을수록 인기글 10건이 차지하는 몫이 줄어든다.
+ * 2026-12-16 실측 두 곳에 맞춘 값: 주간 1,022명 → 767회, 주간 22,300명 → 8,822회.
+ */
+export function estimateTopViews(weeklyVisitors: number): number {
+  if (!(weeklyVisitors > 0)) return 0;
+  return Math.round(2.8 * Math.pow(weeklyVisitors, 0.81));
+}
 
 // 비용 추정에 쓰는 단가 (USD, 100만 토큰당). 실제 청구서와 다르면 여기만 고친다.
 export const COST = { inputPerMTok: 3, outputPerMTok: 15, krwPerUsd: 1400 };

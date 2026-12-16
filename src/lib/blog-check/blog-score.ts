@@ -1,4 +1,4 @@
-import { BLOG_A, BLOG_B, OVERALL_WEIGHT, gradeOf } from "./rubric";
+import { BLOG_A, BLOG_B, OVERALL_WEIGHT, estimateTopViews, blogGradeOf, viewStage } from "./rubric";
 import { factCount, hasFirstPerson, hypeCount, sentencesOf } from "./rules";
 import type { RssPost } from "./rss";
 
@@ -20,6 +20,10 @@ export interface ScoredAvg {
   expertise: number;
   readability: number;
   photos: number;
+  /** 본문을 읽은 글들의 구조 신호 (가독성 계산용) */
+  struct?: { count: number; heads: number; listRate: number; textRatio: number; videoRate: number } | null;
+  /** 최근 글의 네이버 주제 분포. 글별 주제를 읽지 못했으면 null */
+  topic?: { count: number; name: string; share: number } | null;
 }
 export interface SubScore { label: string; value: string; got: number | null; max: number; note?: string }
 export interface AxisScore { key: string; label: string; max: number; got: number | null; subs: SubScore[] }
@@ -53,7 +57,7 @@ function index(label: string, axes: AxisScore[]): IndexScore {
   const kMax = known.reduce((s, a) => s + a.max, 0);
   const score = kMax ? r1((known.reduce((s, a) => s + (a.got || 0), 0) / kMax) * 100) : 0;
   const estimated = known.length < axes.length || axes.some((a) => a.subs.some((s) => s.got == null));
-  return { label, score, grade: gradeOf(score), estimated, axes };
+  return { label, score, grade: blogGradeOf(score), estimated, axes };
 }
 
 export function diagnoseBlog(posts: RssPost[], manual: ManualStats, scored: ScoredAvg | null, now = Date.now()): BlogDiagnosis {
@@ -85,16 +89,21 @@ export function diagnoseBlog(posts: RssPost[], manual: ManualStats, scored: Scor
   const topicMap = new Map<string, number>();
   posts.forEach((p) => topicMap.set(p.category || "분류 없음", (topicMap.get(p.category || "분류 없음") || 0) + 1));
   const topics = [...topicMap.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count);
-  const topShare = posts.length ? (topics[0]?.count || 0) / posts.length : 0;
 
   // ---- A. 최적화 지수 ----
   const years = manual.firstPostDate ? (now - new Date(manual.firstPostDate).getTime()) / (365 * DAY) : null;
   const A = BLOG_A;
-  const visitors = manual.avgVisitors ?? manual.todayVisitors;
+  // 하루 방문자: 최근 며칠 평균이 있으면 그 값, 없으면 오늘(아직 진행 중)과 운영 기간 전체 평균 중 큰 값
+  const lifeDays = manual.firstPostDate ? Math.max(1, (now - new Date(manual.firstPostDate).getTime()) / DAY) : null;
+  const lifeAvg = manual.totalVisitors != null && lifeDays ? Math.round(manual.totalVisitors / lifeDays) : null;
+  const visitors = manual.avgVisitors ?? (manual.todayVisitors != null || lifeAvg != null ? Math.max(manual.todayVisitors ?? 0, lifeAvg ?? 0) : undefined);
+  // 인기글 조회수는 읽을 수 없어, 주간 방문자 수에서 어림한다
+  const views = visitors != null ? estimateTopViews(visitors * 7) : null;
+  const stage = views != null ? viewStage(views) : 0;
   const aAxes: AxisScore[] = [
     axis("expertise", "전문성", 25, [
-      { label: "운영 기간", value: years != null ? `${r1(years)}년` : "입력 필요", max: 12.5, got: years != null ? 12.5 * clamp01(years / A.fullYears) : null, note: `${A.fullYears}년이면 만점` },
-      { label: "총 게시물 수", value: manual.totalPosts != null ? `${manual.totalPosts.toLocaleString()}건` : "입력 필요", max: 12.5, got: manual.totalPosts != null ? 12.5 * clamp01(manual.totalPosts / A.fullPosts) : null, note: `${A.fullPosts.toLocaleString()}건이면 만점` },
+      { label: "운영 기간", value: years != null ? `${r1(years)}년` : "입력 필요", max: A.yearsMax, got: years != null ? A.yearsMax * clamp01(years / A.fullYears) : null, note: `${A.fullYears}년이면 만점` },
+      { label: "총 게시물 수", value: manual.totalPosts != null ? `${manual.totalPosts.toLocaleString()}건` : "입력 필요", max: A.postsMax, got: manual.totalPosts != null ? A.postsMax * clamp01(manual.totalPosts / A.fullPosts) : null, note: `${A.fullPosts.toLocaleString()}건이면 만점` },
     ]),
     axis("trust", "신뢰성", 25, [
       { label: `최근 ${win}일 중 발행한 날`, value: `${activeDays}일`, max: 10, got: 10 * clamp01(activeDays / (win * 0.7)) },
@@ -102,7 +111,7 @@ export function diagnoseBlog(posts: RssPost[], manual: ManualStats, scored: Scor
       { label: "제목 고유 비율", value: `${Math.round(uniqueTitleRate * 100)}%`, max: 7.5, got: 7.5 * clamp01((uniqueTitleRate - 0.5) / 0.5) },
     ]),
     axis("reach", "반응·확산도", 35, [
-      { label: "하루 방문자", value: visitors != null ? `${visitors.toLocaleString()}명` : "입력 필요", max: 17.5, got: visitors != null ? 17.5 * clamp01(visitors / A.viewGoalPerDay) : null, note: `${A.viewGoalPerDay.toLocaleString()}명이면 만점` },
+      { label: "최근 7일 인기글 조회수", value: views != null ? `약 ${views.toLocaleString()}회 (${stage}/10단계)` : "입력 필요", max: 17.5, got: views != null ? 17.5 * (stage / 10) : null, note: "조회수는 공개되지 않아 하루 방문자 수로 어림" },
       { label: "글당 댓글+공감", value: manual.avgReactions != null ? `${manual.avgReactions}개` : "입력 필요", max: 10.5, got: manual.avgReactions != null ? 10.5 * clamp01(manual.avgReactions / A.reactionGoalPerPost) : null },
       { label: "이웃 수", value: manual.neighbors != null ? `${manual.neighbors.toLocaleString()}명` : "입력 필요", max: 7, got: manual.neighbors != null ? 7 * clamp01(manual.neighbors / A.neighborGoal) : null, note: `목표 ${A.neighborGoal.toLocaleString()}명` },
     ]),
@@ -118,12 +127,14 @@ export function diagnoseBlog(posts: RssPost[], manual: ManualStats, scored: Scor
   const hypePosts = posts.filter((p) => hypeCount(p.title + " " + p.summary) > 0).length;
   const hypeRate = posts.length ? hypePosts / posts.length : 0;
   const B = BLOG_B;
+  const st = scored?.struct || null;
   const bAxes: AxisScore[] = [
     axis("exp", "전문성·경험", 25, scored && scored.count
       ? [
-          { label: "경험(1인칭) 점수", value: `${Math.round(scored.experience * 100)}/100`, max: 10, got: 10 * scored.experience, note: `채점한 글 ${scored.count}편 평균` },
-          { label: "정보성 점수", value: `${Math.round(scored.expertise * 100)}/100`, max: 8, got: 8 * scored.expertise },
-          { label: "글당 사진 수", value: `${r1(scored.photos)}장`, max: 7, got: 7 * clamp01(scored.photos / B.fullPhotos), note: `${B.fullPhotos}장이면 만점` },
+          { label: "경험(1인칭) 점수", value: `${Math.round(scored.experience * 100)}/100`, max: 8, got: 8 * scored.experience, note: `채점한 글 ${scored.count}편 평균` },
+          { label: "정보성 점수", value: `${Math.round(scored.expertise * B.infoScale * 100)}/100`, max: 8, got: 8 * scored.expertise * B.infoScale },
+          { label: "글당 사진 수", value: `${r1(scored.photos)}장`, max: 6, got: 6 * clamp01(scored.photos / B.fullPhotos), note: `${B.fullPhotos}장이면 만점` },
+          { label: "동영상을 넣은 글", value: st ? `${Math.round(st.videoRate * 100)}%` : "확인 필요", max: 3, got: st ? 3 * clamp01(st.videoRate / 0.3) : null },
         ]
       : [
           { label: "1인칭 어휘가 보이는 글", value: `${Math.round(fpRate * 100)}%`, max: 10, got: 10 * clamp01(fpRate / 0.6), note: "RSS 요약문 기준 추정" },
@@ -131,17 +142,20 @@ export function diagnoseBlog(posts: RssPost[], manual: ManualStats, scored: Scor
           { label: "글당 사진 수", value: "글 진단 필요", max: 7, got: null },
         ]),
     axis("topic", "주제 일관성", 20, [
-      { label: "가장 많은 주제의 비중", value: topics[0] ? `${topics[0].name} ${Math.round(topShare * 100)}%` : "글 없음", max: 20, got: 20 * clamp01(topShare / 0.7) },
+      scored?.topic && scored.topic.count >= 5
+        ? { label: `최근 ${scored.topic.count}건 중 가장 많은 주제`, value: `${scored.topic.name} ${Math.round(scored.topic.share * 100)}%`, max: 20, got: 20 * clamp01(scored.topic.share), note: "네이버 주제 분류 기준, 100%면 만점" }
+        : { label: "가장 많은 주제의 비중", value: "글별 네이버 주제를 읽지 못함", max: 20, got: null, note: "이 항목은 빼고 계산" },
     ]),
     axis("honest", "진정성·투명성", 20, [
       { label: "과장 표현이 있는 글", value: `${hypePosts}편 (${Math.round(hypeRate * 100)}%)`, max: 20, got: 20 * clamp01(1 - hypeRate * 2) },
     ]),
-    axis("read", "가독성", 20, [
-      scored && scored.count
-        ? { label: "읽기·흐름 점수", value: `${Math.round(scored.readability * 100)}/100`, max: 16, got: 16 * scored.readability, note: `채점한 글 ${scored.count}편 평균` }
-        : { label: "읽기·흐름 점수", value: "글 진단 필요", max: 16, got: null },
-      { label: "20자 넘는 제목 비율", value: `${Math.round(longTitleRate * 100)}%`, max: 4, got: 4 * clamp01(1 - longTitleRate) },
-    ]),
+    axis("read", "가독성", 20, st && st.count
+      ? [
+          { label: "글당 소제목 수", value: `${r1(st.heads)}개`, max: 10, got: 10 * clamp01(st.heads / B.fullHeads), note: `본문을 읽은 ${st.count}편 평균, ${B.fullHeads}개 이상이면 만점` },
+          { label: "목록·표를 쓴 글", value: `${Math.round(st.listRate * 100)}%`, max: 5, got: 5 * clamp01(st.listRate) },
+          { label: "사진 대비 설명 글", value: `${Math.round(st.textRatio * 100)}%`, max: 5, got: 5 * clamp01(st.textRatio), note: `사진 1장당 ${B.charsPerPhoto}자 목표` },
+        ]
+      : [{ label: "글 구조", value: "분석하기를 누르면 본문을 읽어 채웁니다", max: 20, got: null }]),
     axis("active", "활동성·최신성", 15, [
       { label: `최근 ${coverageDays}일 하루 평균 발행`, value: `${r1(perDay)}건`, max: 15, got: 15 * clamp01(perDay / 1) },
     ]),
@@ -154,7 +168,7 @@ export function diagnoseBlog(posts: RssPost[], manual: ManualStats, scored: Scor
   const score = r1(a.score * OVERALL_WEIGHT.a + b.score * OVERALL_WEIGHT.b);
   return {
     a, b,
-    overall: { score, grade: gradeOf(score), estimated: a.estimated || b.estimated },
+    overall: { score, grade: blogGradeOf(score), estimated: a.estimated || b.estimated },
     stats: { posts30d, activeDays30: activeDays, emptyDays30: win - activeDays, coverageDays, perDay: r1(perDay), uniqueTitleRate, avgTitleLen: r1(avgTitleLen), longTitleRate, lastPostDays },
     calendar,
     topics: topics.slice(0, 8),

@@ -3,7 +3,7 @@ import { fetchBlogRss, RssBlog, RssPost } from "@/lib/blog-check/rss";
 import { fetchNaverBlogInfo, fetchNaverPost } from "@/lib/blog-check/naver-blog";
 import { diagnoseBlog, ManualStats, quickTitleCheck, ScoredAvg } from "@/lib/blog-check/blog-score";
 import { runRules, summarize } from "@/lib/blog-check/rules";
-import { AXES, RUBRIC_VERSION } from "@/lib/blog-check/rubric";
+import { AXES, BLOG_B, RUBRIC_VERSION } from "@/lib/blog-check/rubric";
 import { mateTopicOf } from "@/lib/blog-check/mate-topics";
 import { buildFixes, PostFix } from "@/lib/blog-check/fixes";
 
@@ -11,8 +11,9 @@ const norm = (s: string) => s.replace(/\s/g, "").toLowerCase();
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const AUTO_SCORE_PER_RUN = 15; // 한 번 분석할 때 새로 본문을 읽어 규칙 채점하는 글 수
 
-interface AutoScore { total: number; grade: string; axes: Record<string, number>; photos: number; chars: number; findingCount: number; rubric: string; heads?: number; fixes?: PostFix[] }
-interface StoredPost extends RssPost { comments?: number; likes?: number; auto?: AutoScore }
+interface AutoScore { total: number; grade: string; axes: Record<string, number>; photos: number; chars: number; findingCount: number; rubric: string; heads?: number; fixes?: PostFix[]; v?: number; list?: boolean; videos?: number; fp?: number; facts?: number; topic?: string }
+interface StoredPost extends RssPost { comments?: number; likes?: number; auto?: AutoScore; topic?: string }
+const AUTO_V = 4; // 자동 채점에 담는 값이 늘면 올린다. 다르면 본문을 다시 읽는다.
 interface ScoreDoc { id: string; stage: string; title: string; url?: string; total: number; grade: string; axes: Record<string, number>; photos?: number; findingCount?: number; ai?: boolean; createdAt: string }
 
 /** 블로그 하나를 분석한다: 공개 자료 수집 → 글 목록 저장 → 새 글 규칙 채점 → 지수 계산 → 일별 기록 저장 */
@@ -34,7 +35,7 @@ export async function analyzeBlog(blogId: string, manualIn: ManualStats = {}) {
   const fresh = new Set<string>();
   info.posts.forEach((p) => {
     const old = merged.get(p.logNo);
-    merged.set(p.logNo, { ...old, logNo: p.logNo, url: `https://blog.naver.com/${blogId}/${p.logNo}`, title: p.title || old?.title || "", category: p.category || old?.category || "", publishedAt: p.publishedAt || old?.publishedAt || "", summary: old?.summary || p.summary, tags: old?.tags || [], comments: p.comments, likes: p.likes });
+    merged.set(p.logNo, { ...old, logNo: p.logNo, url: `https://blog.naver.com/${blogId}/${p.logNo}`, title: p.title || old?.title || "", category: p.category || old?.category || "", publishedAt: p.publishedAt || old?.publishedAt || "", summary: old?.summary || p.summary, tags: old?.tags || [], comments: p.comments, likes: p.likes, ...(p.topic || old?.topic ? { topic: p.topic || old?.topic } : {}) });
     fresh.add(p.logNo);
   });
   rssR.posts.forEach((p) => {
@@ -47,13 +48,13 @@ export async function analyzeBlog(blogId: string, manualIn: ManualStats = {}) {
 
   // 최근 글 본문을 읽어 규칙 채점(AI 없음). 이미 채점한 글은 다시 읽지 않는다.
   const autoNotes: string[] = [];
-  const todo = posts.slice(0, 30).filter((p) => p.auto?.rubric !== RUBRIC_VERSION || !p.auto.fixes).slice(0, AUTO_SCORE_PER_RUN);
+  const todo = posts.slice(0, 30).filter((p) => p.auto?.rubric !== RUBRIC_VERSION || p.auto.v !== AUTO_V).slice(0, AUTO_SCORE_PER_RUN);
   for (const p of todo) {
     try {
       const b = await fetchNaverPost(blogId, p.logNo);
       const rule = runRules({ title: p.title, body: b.text, stage: "post", photosManual: b.photos });
       const sum = summarize(rule, null, false);
-      p.auto = { total: sum.total, grade: sum.grade, axes: sum.axes, photos: b.photos, chars: b.chars, findingCount: rule.findings.length, rubric: RUBRIC_VERSION, heads: rule.metrics.heads, fixes: buildFixes(rule, p.title) };
+      p.auto = { total: sum.total, grade: sum.grade, axes: sum.axes, photos: b.photos, chars: b.chars, findingCount: rule.findings.length, rubric: RUBRIC_VERSION, heads: rule.metrics.heads, fixes: buildFixes(rule, p.title), v: AUTO_V, list: rule.metrics.hasList || rule.metrics.hasTable, videos: b.videos, fp: rule.metrics.fpTotal, facts: rule.metrics.facts, ...(b.topic ? { topic: b.topic } : {}) };
       fresh.add(p.logNo);
     } catch (e) {
       autoNotes.push(e instanceof Error ? e.message : String(e));
@@ -96,6 +97,17 @@ export async function analyzeBlog(blogId: string, manualIn: ManualStats = {}) {
   const scored: ScoredAvg | null = done.length
     ? { count: done.length, total: done.reduce((a, r) => a + r.post!.total, 0) / done.length, experience: ratio("experience"), expertise: ratio("expertise"), readability: ratio("readability"), photos: done.reduce((a, r) => a + r.post!.photos, 0) / done.length }
     : null;
+  // 가독성(글 구조)과 주제 분포는 본문을 읽은 최근 글에서 낸다
+  const read = posts.slice(0, 30).filter((p) => p.auto?.v === AUTO_V).map((p) => p.auto!);
+  const avg = (f: (a: AutoScore) => number) => read.reduce((sum, a) => sum + f(a), 0) / read.length;
+  const topicOf = posts.slice(0, 30).map((p) => p.auto?.topic || p.topic || "").filter(Boolean);
+  const topicCount = new Map<string, number>();
+  topicOf.forEach((t) => topicCount.set(t, (topicCount.get(t) || 0) + 1));
+  const topTopic = [...topicCount.entries()].sort((x, y) => y[1] - x[1])[0];
+  if (scored) {
+    scored.struct = read.length ? { count: read.length, heads: avg((a) => a.heads || 0), listRate: avg((a) => (a.list ? 1 : 0)), textRatio: avg((a) => (a.photos ? Math.min(1, a.chars / (a.photos * BLOG_B.charsPerPhoto)) : 1)), videoRate: avg((a) => (a.videos ? 1 : 0)) } : null;
+    scored.topic = topTopic ? { count: topicOf.length, name: topTopic[0], share: topTopic[1] / topicOf.length } : null;
+  }
 
   // 자동으로 모은 값 위에 직접 입력한 값을 덮는다
   const auto: ManualStats = { neighbors: info.neighbors, todayVisitors: info.todayVisitors, avgVisitors: info.avgVisitors, totalVisitors: info.totalVisitors, totalPosts: info.totalPosts, firstPostDate: info.firstPostDate, avgReactions: info.avgReactions };
