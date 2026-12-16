@@ -10,6 +10,7 @@ const short = (n: number) => (n >= 1e8 ? `${+(n / 1e8).toFixed(1)}억` : n >= 1e
 
 interface Mate { nickname: string; blogId: string; citationsTotal: number; topic?: string; image?: string; influencer?: boolean; isNew?: boolean }
 const ALL = "전체";
+interface MateHistory { topic: string; covered: string[]; sel: Record<string, string[]>; influencers: string[]; notedAt?: string }
 const median = (a: number[]) => { const s = [...a].sort((x, y) => x - y); return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : Math.round((s[s.length / 2 - 1] + s[s.length / 2]) / 2)) : 0; };
 interface MateList { id: string; month: string; topic: string; mates: Mate[]; ours?: number | null; source?: string; collectedAt?: string; prev?: { collectedAt?: string | null; ranks: Record<string, number> } | null; rawFirst?: string | null }
 
@@ -48,6 +49,9 @@ const thisMonth = () => { const d = new Date(); return `${d.getFullYear()}-${Str
 export default function MatePage() {
   const api = useApi();
   const [lists, setLists] = useState<MateList[]>([]);
+  const [hists, setHists] = useState<MateHistory[]>([]);
+  const [histText, setHistText] = useState("");
+  const [histMsg, setHistMsg] = useState("");
   const [cur, setCur] = useState("");
   const [month, setMonth] = useState(thisMonth());
   const [topic, setTopic] = useState<string>("IT/테크");
@@ -81,6 +85,7 @@ export default function MatePage() {
       const j = await (await api("/api/blog-check/mates")).json();
       const ls: MateList[] = (j.lists || []).map((l: MateList) => ({ ...l, topic: normalizeMateTopic(l.topic) }));
       setLists(ls);
+      setHists((j.histories || []).map((h: MateHistory) => ({ ...h, topic: normalizeMateTopic(h.topic) })));
       if (pick) setCur(pick);
     } catch { /* 명단 없이도 화면은 뜬다 */ }
   };
@@ -119,7 +124,26 @@ export default function MatePage() {
   const list = ofTopic.find((l) => l.id === cur) || ofTopic[0];
   const prev = list && ofTopic.filter((l) => l.month < list.month)[0];
   const months = list ? lastMonths(list.month, 6) : [];
-  const haveMonth = (mo: string) => !!list && lists.some((l) => l.month === mo && (topic === ALL || l.topic === list.topic));
+  // 우리가 모은 명단이 없는 달은 손으로 넣은 참고 이력으로 채운다
+  const histOf = (t?: string) => hists.find((h) => h.topic === t);
+  const collected = (mo: string, t?: string) => lists.some((l) => l.month === mo && (!t || l.topic === t));
+  const selectedIn = (m: Mate, mo: string) => {
+    const t = topic === ALL ? m.topic : list?.topic;
+    if (collected(mo, t)) return lists.some((l) => l.month === mo && l.topic === t && l.mates.some((x) => x.blogId && x.blogId === m.blogId));
+    const h = histOf(t);
+    return h && h.covered.includes(mo) ? (h.sel[m.blogId] || []).includes(mo) : null; // null = 자료 없음
+  };
+  const isInfluencer = (m: Mate) => m.influencer || !!histOf(topic === ALL ? m.topic : list?.topic)?.influencers.includes(m.blogId);
+  const curHist = histOf(list?.topic);
+  const saveHist = async () => {
+    setHistMsg("저장 중…");
+    try {
+      const r = await api("/api/blog-check/mates/history", { body: { topic, text: histText, from: 6, to: 12, year: Number((list?.month || thisMonth()).slice(0, 4)) } });
+      const j = await r.json();
+      setHistMsg(r.ok ? `${j.count}명 저장 (인플루언서 ${j.influencers}명)` : j.error || "실패");
+      if (r.ok) await load();
+    } catch (e) { setHistMsg(e instanceof Error ? e.message : "실패"); }
+  };
   // 등락 기준: 지난달 명단이 있으면 그것, 없으면 같은 달의 직전 수집
   const prevRanks = useMemo<Record<string, number> | null>(() => {
     if (prev) return Object.fromEntries([...prev.mates].sort((a, b) => b.citationsTotal - a.citationsTotal).filter((m) => m.blogId).map((m, i) => [m.blogId, i + 1]));
@@ -236,6 +260,10 @@ export default function MatePage() {
       {debug && (
         <div className="mt-3">
           <button type="button" className={btnGhostCls} onClick={runProbe}>지난 달 명단 주소 시험</button>
+          <div className="mt-3">
+            <textarea id="mate-hist" rows={3} className={`${inputCls} font-mono text-xs`} value={histText} onChange={(e) => setHistText(e.target.value)} placeholder="지난 달 선정 이력 (6~12월): 아이디:6,7,12 또는 아이디:6,7,12:I" aria-label="선정 이력" />
+            <button id="mate-hist-save" type="button" className={`${btnGhostCls} mt-2`} disabled={!histText.trim() || topic === ALL} onClick={saveHist}>{topic} 이력 저장</button> <span id="mate-hist-msg" className="text-xs text-[#8a99ad]">{histMsg}</span>
+          </div>
           <pre id="mate-debug" className="mt-2 max-h-96 overflow-auto whitespace-pre-wrap break-all rounded-xl bg-[#0f1620] p-4 text-xs text-[#c8d3e0]">{JSON.stringify({ rawFirst: list?.rawFirst ?? null, prevAt: list?.prev?.collectedAt ?? null }, null, 1)}{"\n"}{probe}</pre>
         </div>
       )}
@@ -283,19 +311,20 @@ export default function MatePage() {
                   <tr key={m.us ? "us" : m.blogId + m.nickname} className={`border-b border-[rgba(138,153,173,0.1)] ${m.us ? "bg-[rgba(34,211,238,0.12)] font-bold" : ""}`}>
                     <td className="py-2.5 text-[#eef4fb]">{m.rank}</td>
                     <td className="px-2">{m.us ? "" : change(m, m.rank)}</td>
-                    <td className="px-2 text-[#eef4fb]"><span className="flex items-center gap-2.5">{!m.us && <Avatar src={m.image} name={m.nickname} />}<span>{m.nickname}</span>{m.influencer && <span title="네이버 인플루언서" className="rounded-full border border-[#a78bfa] px-1.5 text-[10px] font-bold leading-4 text-[#a78bfa]">인플루언서</span>}</span></td>
+                    <td className="px-2 text-[#eef4fb]"><span className="flex items-center gap-2.5">{!m.us && <Avatar src={m.image} name={m.nickname} />}<span>{m.nickname}</span>{!m.us && isInfluencer(m) && <span title="네이버 인플루언서" className="rounded-full border border-[#a78bfa] px-1.5 text-[10px] font-bold leading-4 text-[#a78bfa]">인플루언서</span>}</span></td>
                     <td className="px-2 text-[#8a99ad]">{m.blogId && <a href={`https://blog.naver.com/${m.blogId}`} target="_blank" rel="noopener noreferrer" className="hover:text-[#22d3ee]">{m.blogId}</a>}</td>
                     {topic === ALL && <td className="px-2 text-[#8a99ad]">{m.topic || ""}</td>}
                     <td className="px-2 text-right tabular-nums text-[#eef4fb]">{m.citationsTotal.toLocaleString()}</td>
                     <td className="px-2">{!m.us && <span className="flex gap-1">{months.map((mo) => {
-                      const have = haveMonth(mo);
-                      const on = have && lists.some((l) => l.month === mo && (topic === ALL || l.topic === list.topic) && l.mates.some((x) => x.blogId && x.blogId === m.blogId));
+                      const st = selectedIn(m, mo);
+                      const have = st !== null;
+                      const on = st === true;
                       return <span key={mo} title={`${mo} ${!have ? "명단 자료 없음" : on ? "선정" : "선정 안 됨"}`} className={`inline-flex h-5 w-6 items-center justify-center rounded text-[11px] font-bold ${on ? "bg-[#22d3ee] text-[#04141a]" : have ? "bg-[#1a2333] text-[#56657a]" : "border border-dashed border-[rgba(138,153,173,0.28)] text-[#3d4a5c]"}`}>{Number(mo.slice(5))}</span>;
                     })}</span>}</td>
                   </tr>
                 ))}</tbody></table></div>
               <p className="mt-3 text-xs text-[#56657a]">{topic === ALL ? `${list.mates.length}명 중 위에서 200명 표시 중.` : `${list.mates.length}명 표시 중.`}{list.collectedAt ? ` ${list.source === "auto" ? "자동 수집" : "붙여넣기"} ${new Date(list.collectedAt).toLocaleDateString("ko-KR")}.` : ""} 선정은 두 달 전 인용수 기준이라 실제 결과와 다를 수 있습니다.</p>
-              <p className="mt-1 text-xs text-[#56657a]">NEW는 네이버가 이번 달 새로 선정했다고 표시한 블로그입니다. 순위 등락은 {prevLabel || "비교할 이전 명단이 생기면 표시됩니다 (다음 날 수집부터)"}{prevLabel ? " 변화입니다" : ""}. 선정 월의 점선 칸은 아직 명단을 모으지 못한 달입니다.</p>
+              <p className="mt-1 text-xs text-[#56657a]">NEW는 네이버가 이번 달 새로 선정했다고 표시한 블로그입니다. 순위 등락은 {prevLabel || "비교할 이전 명단이 생기면 표시됩니다 (다음 날 수집부터)"}{prevLabel ? " 변화입니다" : ""}. 선정 월의 점선 칸은 아직 명단을 모으지 못한 달입니다.{curHist ? ` 우리가 수집하기 전의 달과 인플루언서 표시는 ${curHist.notedAt ? new Date(curHist.notedAt).toLocaleDateString("ko-KR") : ""}에 넣은 참고 자료입니다.` : ""}</p>
               </>)}
             </Card>
           </>

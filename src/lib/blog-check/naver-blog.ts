@@ -220,8 +220,14 @@ export function parsePostUrl(url: string): { blogId: string; logNo: string } | n
  * 응답 형식 확인용: 최신 글 1건의 목록 자료 원본과, 그 글 화면에서 주제·분류와 관련돼 보이는 조각을 돌려준다.
  * 공개 자료만 담는다. 블로그 분석 화면 주소에 ?debug=1을 붙였을 때만 쓴다.
  */
-export async function fetchRawSample(blogId: string): Promise<{ item: string; itemKeys: string[]; hints: string[]; note?: string }> {
-  const out = { item: "", itemKeys: [] as string[], hints: [] as string[], note: undefined as string | undefined };
+export async function fetchRawSample(blogId: string): Promise<{ item: string; itemKeys: string[]; hints: string[]; infoKeys: string[]; influencerHints: string[]; note?: string }> {
+  const out = { item: "", itemKeys: [] as string[], hints: [] as string[], infoKeys: [] as string[], influencerHints: [] as string[], note: undefined as string | undefined };
+  const grab = (text: string, from: string) => { for (const m of text.matchAll(/[A-Za-z_"'\\.\/-]{0,40}[Ii]nfluenc[^<>\n]{0,80}/g)) { if (out.influencerHints.length < 30) out.influencerHints.push(`${from}: ${m[0].replace(/\s+/g, " ")}`); } };
+  try {
+    const info = await getJson(`/api/blogs/${blogId}`, blogId);
+    out.infoKeys = Object.keys(info);
+    grab(JSON.stringify(info), "info");
+  } catch (e) { out.note = `블로그 정보: ${e instanceof Error ? e.message : String(e)}`; }
   try {
     const r = await getJson(`/api/blogs/${blogId}/post-list?categoryNo=0&itemCount=1&page=1`, blogId);
     const arr = Array.isArray(r.items) ? r.items : Array.isArray(r.postList) ? r.postList : [];
@@ -233,6 +239,7 @@ export async function fetchRawSample(blogId: string): Promise<{ item: string; it
       if (/^\d+$/.test(logNo)) {
         const res = await fetch(`${M}/PostView.naver?blogId=${blogId}&logNo=${logNo}`, { headers: { "User-Agent": UA, Referer: `${M}/${blogId}` }, cache: "no-store" });
         const html = await res.text();
+        grab(html, "post");
         const seen = new Set<string>();
         for (const m of html.matchAll(/[A-Za-z_]*(?:[Dd]irectory|[Tt]opic|[Tt]heme|[Ss]ubject)[A-Za-z_]*["']?\s*[:=]\s*["']?[^,"'<>{}\n]{0,40}/g)) {
           const t = m[0].replace(/\s+/g, " ").trim();

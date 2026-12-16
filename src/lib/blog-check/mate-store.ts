@@ -16,6 +16,18 @@ export async function collectAndSaveMates(month: string, topics: string[]): Prom
       const id = `${month}_${t.replace(/[\/\s]+/g, "-")}`;
       const ref = adminDb.collection("blogcheck_mates").doc(id);
       const old = (await ref.get()).data();
+      // 달이 바뀐 직후 새 명단이 발표되기 전에는 지난달 명단이 그대로 온다. 그것을 새 달 이름으로 저장하지 않는다.
+      if (!old && Number(new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(8, 10)) <= 7 && month === kstMonth()) {
+        const [y, mo] = month.split("-").map(Number);
+        const pm = new Date(Date.UTC(y, mo - 2, 1)).toISOString().slice(0, 7);
+        const before = (await adminDb.collection("blogcheck_mates").doc(`${pm}_${t.replace(/[\/\s]+/g, "-")}`).get()).data();
+        const ids = (ms: { blogId: string }[]) => ms.map((m) => m.blogId).sort().join(",");
+        if (Array.isArray(before?.mates) && before.mates.length && ids(before.mates) === ids(r.mates)) {
+          results.push({ topic: t, ok: false, count: r.mates.length, reason: "지난달과 같은 명단입니다. 새 달 명단이 아직 발표되지 않은 것으로 보고 저장하지 않았습니다." });
+          if (topics.length > 1) await sleep(300);
+          continue;
+        }
+      }
       // 같은 달 안에서 다시 가져오면, 직전 수집의 순위를 남겨 등락을 보여 준다 (같은 날 다시 누르면 그 전 기록을 유지)
       const day = (iso?: string) => (iso ? new Date(new Date(iso).getTime() + 9 * 3600 * 1000).toISOString().slice(0, 10) : "");
       const nowIso = new Date().toISOString();
