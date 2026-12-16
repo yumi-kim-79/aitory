@@ -41,7 +41,7 @@ export function Empty({ children }: { children: ReactNode }) {
 }
 
 export function GradeBadge({ grade, score }: { grade: string; score?: number }) {
-  const col = grade === "A" ? C.good : grade.startsWith("B") ? C.cyan : C.warn;
+  const col = grade.startsWith("A") || grade === "S" ? C.good : grade.startsWith("B") ? C.cyan : C.warn;
   return (
     <span className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-bold" style={{ color: col, background: `${col}22` }}>
       {grade}

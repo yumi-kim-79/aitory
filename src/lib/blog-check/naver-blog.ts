@@ -32,7 +32,7 @@ async function getJson(path: string, blogId: string): Promise<Obj> {
   return isObj(j.result) ? j.result : j;
 }
 
-export interface NaverPostItem { logNo: string; title: string; publishedAt: string; category: string; comments: number; likes: number; summary: string }
+export interface NaverPostItem { logNo: string; title: string; publishedAt: string; category: string; comments: number; likes: number; summary: string; topic?: string }
 export interface NaverBlogInfo {
   nickname?: string;
   blogName?: string;
@@ -63,6 +63,8 @@ function toItem(x: unknown): NaverPostItem | null {
     comments: pickNum(x, ["commentCnt", "commentCount"]) || 0,
     likes: pickNum(x, ["sympathyCnt", "sympathyCount"]) || 0,
     summary: stripTags(pickStr(x, ["briefContents", "contents"]) || ""),
+    // 글의 네이버 주제(디렉터리). 응답에 있을 때만 채운다.
+    topic: pickStr(x, ["directoryName", "postDirectoryName", "blogDirectoryName", "topicName"]) || undefined,
   };
 }
 async function postPage(blogId: string, page: number): Promise<NaverPostItem[]> {
@@ -152,7 +154,7 @@ export async function fetchNaverBlogInfo(blogId: string, days = 37, maxPages = 1
   return out;
 }
 
-export interface NaverPostBody { title: string; text: string; photos: number; videos: number; chars: number }
+export interface NaverPostBody { title: string; text: string; photos: number; videos: number; chars: number; topic?: string }
 
 /** 글 한 편의 본문을 읽어 채점용 텍스트로 바꾼다. 인용구·소제목은 "## "로, 사진은 개수로 센다. */
 export async function fetchNaverPost(blogId: string, logNo: string): Promise<NaverPostBody> {
@@ -191,7 +193,10 @@ export async function fetchNaverPost(blogId: string, logNo: string): Promise<Nav
     text = stripTags(old.replace(/<\/(p|div)>/gi, "\n"));
   }
   if (!text) throw new Error("글 본문을 읽지 못했습니다. 비공개 글이거나 화면 형식이 바뀌었을 수 있습니다. 본문을 붙여넣어 주세요.");
-  return { title, text, photos, videos, chars: text.replace(/\s/g, "").length };
+  // 글의 네이버 주제(디렉터리 이름)가 화면 자료에 들어 있으면 함께 돌려준다
+  const topicRaw = html.match(/"(?:directoryName|postDirectoryName|blogDirectoryName)"\s*:\s*"([^"]{1,30})"/)?.[1] || html.match(/(?:directoryName|postDirectoryName)\s*[=:]\s*'([^']{1,30})'/)?.[1];
+  const topic = topicRaw ? unescape(topicRaw.replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))).trim() : undefined;
+  return { title, text, photos, videos, chars: text.replace(/\s/g, "").length, topic: topic || undefined };
 }
 
 export function parsePostUrl(url: string): { blogId: string; logNo: string } | null {
