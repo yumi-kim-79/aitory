@@ -308,7 +308,7 @@ export default function BlogAnalysisPage() {
                     <p className="mt-3 text-xs leading-relaxed text-[#8a99ad]">
                       가장 많이 올린 요일은 <b className="text-[#eef4fb]">{bestDay}요일</b>, 시간대는 <b className="text-[#eef4fb]">{bestSlot.label}</b>입니다.
                       {quiet.length > 0 && quiet.length < 7 && <> {quiet.join("·")}요일에는 올린 글이 없습니다.</>}
-                      {" "}가장 길게 쉰 기간은 <b style={{ color: d.rhythm.maxGap >= 4 ? C.warn : "#eef4fb" }}>{d.rhythm.maxGap}일</b>입니다{d.rhythm.maxGap >= 4 ? ". 활동성 점수는 쉬는 날이 길수록 깎이니 빈 요일부터 채워 보세요." : "."}
+                      {" "}{d.rhythm.maxGap === 0 ? "쉰 날 없이 매일 올렸습니다." : <>가장 길게 쉰 기간은 <b style={{ color: d.rhythm.maxGap >= 4 ? C.warn : "#eef4fb" }}>{d.rhythm.maxGap}일</b>입니다{d.rhythm.maxGap >= 4 ? ". 활동성 점수는 쉬는 날이 길수록 깎이니 빈 요일부터 채워 보세요." : "."}</>}
                     </p>
                   </div>
                 );
