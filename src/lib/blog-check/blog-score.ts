@@ -37,6 +37,8 @@ export interface BlogDiagnosis {
     uniqueTitleRate: number; avgTitleLen: number; longTitleRate: number; lastPostDays: number | null;
   };
   calendar: { date: string; count: number }[];
+  /** 발행 습관: 요일별(월~일)·시간대별 발행 건수와 가장 길게 쉰 날 수. 최근 발행 현황 기간 기준, 한국 시간. */
+  rhythm?: { weekdays: number[]; slots: { label: string; count: number }[]; maxGap: number; total: number };
   topics: { name: string; count: number }[];
 }
 
@@ -78,6 +80,17 @@ export function diagnoseBlog(posts: RssPost[], manual: ManualStats, scored: Scor
   const posts30d = calendar.slice(-30).reduce((s, d) => s + d.count, 0);
   let maxGap = 0, gap = 0;
   lastWin.forEach((d) => { gap = d.count ? 0 : gap + 1; maxGap = Math.max(maxGap, gap); });
+  const weekdays = [0, 0, 0, 0, 0, 0, 0];
+  const slots = [{ label: "새벽 0~6시", count: 0 }, { label: "오전 6~12시", count: 0 }, { label: "오후 12~18시", count: 0 }, { label: "저녁 18~24시", count: 0 }];
+  let rhythmTotal = 0;
+  dated.forEach((p) => {
+    const t = new Date(p.publishedAt).getTime();
+    if (now - t > 37 * DAY) return;
+    const k = new Date(t + 9 * 3600000);
+    weekdays[(k.getUTCDay() + 6) % 7]++;
+    slots[Math.floor(k.getUTCHours() / 6)].count++;
+    rhythmTotal++;
+  });
   const titles = posts.map((p) => p.title.replace(/\s/g, ""));
   const uniqueTitleRate = titles.length ? new Set(titles).size / titles.length : 1;
   const tLens = posts.map((p) => [...p.title].length);
@@ -171,6 +184,7 @@ export function diagnoseBlog(posts: RssPost[], manual: ManualStats, scored: Scor
     overall: { score, grade: blogGradeOf(score), estimated: a.estimated || b.estimated },
     stats: { posts30d, activeDays30: activeDays, emptyDays30: win - activeDays, coverageDays, perDay: r1(perDay), uniqueTitleRate, avgTitleLen: r1(avgTitleLen), longTitleRate, lastPostDays },
     calendar,
+    rhythm: { weekdays, slots, maxGap, total: rhythmTotal },
     topics: topics.slice(0, 8),
   };
 }

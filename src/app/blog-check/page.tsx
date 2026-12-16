@@ -275,6 +275,44 @@ export default function BlogAnalysisPage() {
                   </div>
                 ))}
               </div>
+              {d.rhythm && d.rhythm.total > 0 && (() => {
+                const names = ["월", "화", "수", "목", "금", "토", "일"];
+                const wMax = Math.max(1, ...d.rhythm.weekdays);
+                const sMax = Math.max(1, ...d.rhythm.slots.map((x) => x.count));
+                const bestDay = names[d.rhythm.weekdays.indexOf(wMax)];
+                const quiet = names.filter((_, i) => d.rhythm!.weekdays[i] === 0);
+                const bestSlot = d.rhythm.slots.find((x) => x.count === sMax)!;
+                return (
+                  <div id="rhythm" className="mt-5 border-t border-[rgba(138,153,173,0.14)] pt-4">
+                    <p className="text-[13px] font-bold text-[#eef4fb]">발행 습관</p>
+                    <div className="mt-2 grid gap-4 sm:grid-cols-2">
+                      <div className="flex items-end gap-1.5" role="img" aria-label={`요일별 발행 건수: ${names.map((n, i) => `${n} ${d.rhythm!.weekdays[i]}건`).join(", ")}`}>
+                        {d.rhythm.weekdays.map((c, i) => (
+                          <div key={names[i]} className="flex-1 text-center">
+                            <p className="text-[11px] text-[#c8d3e0]">{c}</p>
+                            <div className="mx-auto mt-0.5 w-full rounded-t" style={{ height: `${6 + 44 * (c / wMax)}px`, background: c ? C.cyan : "#1a2333", opacity: c ? 0.35 + 0.65 * (c / wMax) : 1 }} />
+                            <p className="mt-1 text-[11px] text-[#8a99ad]">{names[i]}</p>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="space-y-1.5">
+                        {d.rhythm.slots.map((x) => (
+                          <div key={x.label} className="flex items-center gap-2 text-[11px]">
+                            <span className="w-20 flex-none text-[#8a99ad]">{x.label}</span>
+                            <span className="h-2.5 flex-1 overflow-hidden rounded bg-[#1a2333]"><span className="block h-full rounded" style={{ width: `${(x.count / sMax) * 100}%`, background: C.cyan }} /></span>
+                            <span className="w-8 flex-none text-right text-[#c8d3e0]">{x.count}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                    <p className="mt-3 text-xs leading-relaxed text-[#8a99ad]">
+                      가장 많이 올린 요일은 <b className="text-[#eef4fb]">{bestDay}요일</b>, 시간대는 <b className="text-[#eef4fb]">{bestSlot.label}</b>입니다.
+                      {quiet.length > 0 && quiet.length < 7 && <> {quiet.join("·")}요일에는 올린 글이 없습니다.</>}
+                      {" "}가장 길게 쉰 기간은 <b style={{ color: d.rhythm.maxGap >= 4 ? C.warn : "#eef4fb" }}>{d.rhythm.maxGap}일</b>입니다{d.rhythm.maxGap >= 4 ? ". 활동성 점수는 쉬는 날이 길수록 깎이니 빈 요일부터 채워 보세요." : "."}
+                    </p>
+                  </div>
+                );
+              })()}
             </Card>
             <Card title="주제별 발행 건수">
               {d.topics.map((t) => <Bar key={t.name} label={t.name} got={t.count} max={maxTopic} right={`${t.count}건`} />)}

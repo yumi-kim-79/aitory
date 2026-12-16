@@ -4,10 +4,12 @@ import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
+import { useBlogCheckAccess } from "@/components/blog-check/useBlogCheckAccess";
 
 export default function Header() {
   const router = useRouter();
   const { user, loading, signOut } = useAuth();
+  const canBlogCheck = useBlogCheckAccess();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -68,7 +70,7 @@ export default function Header() {
                   </div>
                   <Link href="/mypage" onClick={() => setOpen(false)} className="block px-4 py-2 text-sm text-[#eef4fb] hover:bg-[#1a2333]">마이페이지</Link>
                   <Link href="/pricing" onClick={() => setOpen(false)} className="block px-4 py-2 text-sm text-[#eef4fb] hover:bg-[#1a2333]">요금제</Link>
-                  {user.role === "admin" && (
+                  {canBlogCheck && (
                     <Link href="/blog-check" onClick={() => setOpen(false)} className="block px-4 py-2 text-sm text-[#67e8f9] hover:bg-[#1a2333]">블로그 진단</Link>
                   )}
                   {user.role === "admin" && (
