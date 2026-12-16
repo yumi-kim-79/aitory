@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Bar, btnCls, btnGhostCls, Card, Empty, Gauge, GradeBadge, inputCls, Radar, useApi, C } from "@/components/blog-check/ui";
 import type { BlogDiagnosis, IndexScore, ManualStats } from "@/lib/blog-check/blog-score";
 import type { PostFix } from "@/lib/blog-check/fixes";
+import { ShareCard } from "@/components/blog-check/ShareCard";
 import { AXES, gradeOf } from "@/lib/blog-check/rubric";
 
 interface Recent {
@@ -225,7 +226,7 @@ export default function BlogAnalysisPage() {
           </Card>
 
           <div className="grid gap-5 lg:grid-cols-3">
-            <Card title="블로그 진단 등급 (종합)">
+            <Card title="블로그 진단 등급 (종합)" right={<ShareCard data={{ title: data.blog.title, blogId: data.blog.blogId, score: d.overall.score, grade: d.overall.grade, a: d.a.score, aGrade: d.a.grade, b: d.b.score, bGrade: d.b.grade, date: (data.analyzedAt ? new Date(data.analyzedAt) : new Date()).toLocaleDateString("ko-KR"), estimated: d.overall.estimated }} />}>
               <Gauge value={d.overall.score} grade={d.overall.grade} note={d.overall.estimated ? "추정" : undefined} />
               <p className="mt-1 text-center text-xs text-[#8a99ad]">최적화 지수 70% + 메이트 적합도 30%</p>
             </Card>

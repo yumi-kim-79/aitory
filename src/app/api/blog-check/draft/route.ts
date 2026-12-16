@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { adminDb } from "@/lib/firebase-admin";
-import { requireAdmin } from "@/lib/blog-check/guard";
+import { requireAccess, takeQuota } from "@/lib/blog-check/guard";
 import { DraftInput, Finding, runRules, summarize } from "@/lib/blog-check/rules";
 import { AiResult, buildAnswerItemsPrompt, buildScoringPrompt, parseJsonLoose, SCORING_MODEL, SCORING_SYSTEM } from "@/lib/blog-check/prompt";
 import { bumpClaudeUsage, naverSearch, naverSearchReady } from "@/lib/blog-check/naver";
@@ -12,11 +12,11 @@ export const maxDuration = 120;
 const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 const norm = (s: string) => s.replace(/\s+/g, "");
 
+// 이 모델은 답하기 전에 생각하는 분량도 출력 토큰에 들어가므로, 답이 잘리지 않게 한도를 넉넉히 준다. temperature는 받지 않는다.
 async function ask(prompt: string, system?: string, maxTokens = 3000): Promise<string> {
   const res = await client.messages.create({
     model: SCORING_MODEL,
-    max_tokens: maxTokens,
-    temperature: 0,
+    max_tokens: Math.max(8000, maxTokens * 3),
     ...(system ? { system } : {}),
     messages: [{ role: "user", content: prompt }],
   });
@@ -26,7 +26,7 @@ async function ask(prompt: string, system?: string, maxTokens = 3000): Promise<s
 
 /** 진행 단계를 한 줄씩(JSON) 스트리밍으로 보낸다: {step} ... {done} 또는 {error} */
 export async function POST(request: Request) {
-  const auth = await requireAdmin(request);
+  const auth = await requireAccess(request);
   if (auth instanceof Response) return auth;
 
   const body = (await request.json()) as DraftInput & { url?: string; useAi?: boolean; save?: boolean };
@@ -48,6 +48,11 @@ export async function POST(request: Request) {
   }
   if (!body.title?.trim() || !body.body?.trim()) return Response.json({ error: "제목과 본문을 넣어 주세요. 발행 후 진단은 글 주소만 넣어도 됩니다." }, { status: 400 });
   const input: DraftInput = { title: body.title.trim(), body: body.body, keyword: body.keyword?.trim(), stage: body.stage === "post" ? "post" : "pre", kind: body.kind, photosManual: body.photosManual ?? null };
+
+  if (body.useAi !== false) {
+    const over = await takeQuota(auth, "ai");
+    if (over) return over;
+  }
 
   const encoder = new TextEncoder();
   const readable = new ReadableStream({
@@ -107,7 +112,7 @@ export async function POST(request: Request) {
           try {
             const { id: _omit, fetchedBody: _fb, items: _items, sections: _sections, rank: r, ...doc } = result;
             void _omit; void _fb; void _items; void _sections;
-            const ref = await adminDb.collection("blogcheck_scores").add({ ...doc, rank: r ?? null, photos: rule.metrics.imgN, findingCount: findings.length, userId: auth.userId });
+            const ref = await adminDb.collection("blogcheck_scores").add({ ...doc, rank: r ?? null, photos: rule.metrics.imgN, findingCount: findings.length, userId: auth.userId, uid: auth.sid });
             result.id = ref.id;
           } catch (e) {
             notes.push("기록 저장 실패: " + (e instanceof Error ? e.message : String(e)));

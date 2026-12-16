@@ -1,16 +1,16 @@
 import { adminDb } from "@/lib/firebase-admin";
-import { requireAdmin } from "@/lib/blog-check/guard";
+import { requireAccess, scopedDocs, scopedId } from "@/lib/blog-check/guard";
 
 export const maxDuration = 30;
 const kstDate = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
 
 /** 우리 블로그의 누적 인용수 기록. 네이버가 공개하지 않는 값이라 내 화면에서 읽어 온 숫자를 날짜별로 쌓는다. */
 export async function GET(request: Request) {
-  const auth = await requireAdmin(request);
+  const auth = await requireAccess(request);
   if (auth instanceof Response) return auth;
   try {
-    const snap = await adminDb.collection("blogcheck_ours").orderBy("date", "desc").limit(90).get();
-    const history = snap.docs.map((d) => d.data() as { date: string; citationsTotal: number; source?: string; approx?: boolean });
+    const docs = await scopedDocs(auth, "blogcheck_ours", 400);
+    const history = docs.map((d) => d.data() as { date: string; citationsTotal: number; source?: string; approx?: boolean }).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 90);
     return Response.json({ latest: history[0] || null, history });
   } catch (error) {
     return Response.json({ error: error instanceof Error ? error.message : "알 수 없는 오류" }, { status: 500 });
@@ -18,7 +18,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const auth = await requireAdmin(request);
+  const auth = await requireAccess(request);
   if (auth instanceof Response) return auth;
   try {
     type Pair = { month: number; count: number } | null | undefined;
@@ -27,7 +27,7 @@ export async function POST(request: Request) {
     const n = Number(citationsTotal);
     if (!Number.isFinite(n) || n < 0 || n > 1e12) return Response.json({ error: "인용수는 0 이상의 숫자여야 합니다." }, { status: 400 });
     const date = kstDate();
-    await adminDb.collection("blogcheck_ours").doc(date).set({ date, citationsTotal: Math.round(n), source: source === "button" ? "button" : "manual", approx: !!approx, monthly: pair(monthly), basis: pair(basis), savedAt: new Date().toISOString() });
+    await adminDb.collection("blogcheck_ours").doc(scopedId(auth, date)).set({ uid: auth.sid, date, citationsTotal: Math.round(n), source: source === "button" ? "button" : "manual", approx: !!approx, monthly: pair(monthly), basis: pair(basis), savedAt: new Date().toISOString() });
     return Response.json({ success: true, date });
   } catch (error) {
     return Response.json({ error: error instanceof Error ? error.message : "알 수 없는 오류" }, { status: 500 });

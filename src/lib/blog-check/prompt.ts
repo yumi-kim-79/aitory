@@ -63,4 +63,5 @@ export function parseJsonLoose<T>(text: string, open: "{" | "["): T | null {
   if (s < 0 || e <= s) return null;
   try { return JSON.parse(text.slice(s, e + 1)) as T; } catch { return null; }
 }
-export const SCORING_MODEL = "claude-sonnet-5";
+// 가장 저렴한 모델을 기본으로 쓴다 (2026-12 기준 입력 100만 토큰당 $0.10, 출력 $0.50). 바꾸면 rubric.ts의 COST 단가도 함께 고친다.
+export const SCORING_MODEL = "claude-haiku-5-5";

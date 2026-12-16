@@ -1,12 +1,17 @@
 "use client";
 
-import { ReactNode, useCallback } from "react";
+import { createContext, ReactNode, useCallback, useContext } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 
 export const C = { cyan: "#22d3ee", good: "#34d399", warn: "#fbbf24", bad: "#fb7185", dim: "#8a99ad", faint: "#56657a", line: "rgba(138,153,173,0.18)", soft: "#1a2333" };
 export const scoreColor = (v: number) => (v >= 90 ? C.good : v >= 70 ? C.cyan : v >= 60 ? C.warn : C.bad);
 
 /** 관리자 토큰을 붙여 blog-check API를 부른다. */
+/** 지금 로그인한 사람의 블로그 진단 권한. 레이아웃이 채워 준다. */
+export interface AccessInfo { access: boolean; admin: boolean; limits?: Record<string, number> | null; used?: Record<string, number> | null }
+export const AccessContext = createContext<AccessInfo>({ access: false, admin: false });
+export const useAccess = () => useContext(AccessContext);
+
 export function useApi() {
   const { getIdToken } = useAuth();
   return useCallback(

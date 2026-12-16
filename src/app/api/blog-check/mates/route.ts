@@ -1,5 +1,5 @@
 import { adminDb } from "@/lib/firebase-admin";
-import { requireAdmin } from "@/lib/blog-check/guard";
+import { requireAccess, requireAdmin } from "@/lib/blog-check/guard";
 
 export const maxDuration = 30;
 
@@ -7,7 +7,7 @@ interface Mate { nickname: string; blogId: string; citationsTotal: number }
 
 /** 붙여넣기로 가져온 메이트 명단. 월·주제별 문서 하나에 목록을 담는다. */
 export async function GET(request: Request) {
-  const auth = await requireAdmin(request);
+  const auth = await requireAccess(request);
   if (auth instanceof Response) return auth;
   try {
     const snap = await adminDb.collection("blogcheck_mates").limit(60).get();

@@ -268,8 +268,8 @@ export default function DraftPage() {
             </>
           )}
         </Card>
-        <Card title="사용량과 비용 (최근 30일)">
-          {!usage || usage.days.length === 0 ? <Empty>AI 채점이나 키워드 조회를 하면 사용량이 여기에 쌓입니다.</Empty> : (
+        {usage && <Card title="사용량과 비용 (최근 30일)">
+          {usage.days.length === 0 ? <Empty>AI 채점이나 키워드 조회를 하면 사용량이 여기에 쌓입니다.</Empty> : (
             <>
               <div className="grid grid-cols-2 gap-3 text-center sm:grid-cols-4">
                 {([["AI 채점 1회당", usage.perScore ? `약 ${usage.perScore.krw.toLocaleString()}원` : "–"], ["Claude 비용 합계", `약 ${usage.total.krw.toLocaleString()}원`], ["Claude 호출", `${usage.total.claudeCalls}회`], ["네이버 검색 호출", `${usage.total.naverSearch}회`]] as [string, string][]).map(([k, v]) => <div key={k} className="rounded-xl bg-[#0f1620] px-3 py-3"><p className="text-xs text-[#8a99ad]">{k}</p><p className="mt-1 text-lg font-bold text-[#eef4fb]">{v}</p></div>)}
@@ -280,7 +280,7 @@ export default function DraftPage() {
               <p className="mt-3 text-xs text-[#56657a]">비용은 입력 100만 토큰당 ${usage.rates.inputPerMTok}, 출력 ${usage.rates.outputPerMTok}, 환율 {usage.rates.krwPerUsd.toLocaleString()}원으로 계산한 추정치입니다. 네이버 검색은 하루 {usage.limits.naverSearchPerDay.toLocaleString()}회에서 멈춥니다.</p>
             </>
           )}
-        </Card>
+        </Card>}
       </div>
     </div>
   );
