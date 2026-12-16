@@ -1,0 +1,37 @@
+# main 브랜치에 푸시하면 Vercel 프로덕션으로 자동 배포합니다.
+# 필요한 것: GitHub 저장소 Settings > Secrets and variables > Actions 에 VERCEL_TOKEN 등록
+name: Vercel 프로덕션 배포
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: vercel-production
+  cancel-in-progress: true
+
+env:
+  VERCEL_ORG_ID: team_EPPZaCqJzpc7IdA7Y7ZHdGao
+  VERCEL_PROJECT_ID: prj_SJYc5s3FbX0dI4smB4YG7AIee9JZ
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 토큰 확인
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then
+            echo "::error::VERCEL_TOKEN 시크릿이 없습니다. 저장소 Settings > Secrets and variables > Actions 에 등록해 주세요."
+            exit 1
+          fi
+      - name: Vercel에 배포
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: npx --yes vercel@latest deploy --prod --yes --token="$VERCEL_TOKEN"
