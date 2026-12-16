@@ -13,7 +13,7 @@ const AUTO_SCORE_PER_RUN = 15; // 한 번 분석할 때 새로 본문을 읽어 
 
 interface AutoScore { total: number; grade: string; axes: Record<string, number>; photos: number; chars: number; findingCount: number; rubric: string; heads?: number; fixes?: PostFix[]; v?: number; list?: boolean; videos?: number; fp?: number; facts?: number; topic?: string }
 interface StoredPost extends RssPost { comments?: number; likes?: number; auto?: AutoScore; topic?: string }
-const AUTO_V = 2; // 자동 채점에 담는 값이 늘면 올린다. 다르면 본문을 다시 읽는다.
+const AUTO_V = 3; // 자동 채점에 담는 값이 늘면 올린다. 다르면 본문을 다시 읽는다.
 interface ScoreDoc { id: string; stage: string; title: string; url?: string; total: number; grade: string; axes: Record<string, number>; photos?: number; findingCount?: number; ai?: boolean; createdAt: string }
 
 /** 블로그 하나를 분석한다: 공개 자료 수집 → 글 목록 저장 → 새 글 규칙 채점 → 지수 계산 → 일별 기록 저장 */

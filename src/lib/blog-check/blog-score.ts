@@ -1,4 +1,4 @@
-import { BLOG_A, BLOG_B, OVERALL_WEIGHT, VIEWS_PER_WEEKLY_VISITOR, blogGradeOf, viewStage } from "./rubric";
+import { BLOG_A, BLOG_B, OVERALL_WEIGHT, estimateTopViews, blogGradeOf, viewStage } from "./rubric";
 import { factCount, hasFirstPerson, hypeCount, sentencesOf } from "./rules";
 import type { RssPost } from "./rss";
 
@@ -98,7 +98,7 @@ export function diagnoseBlog(posts: RssPost[], manual: ManualStats, scored: Scor
   const lifeAvg = manual.totalVisitors != null && lifeDays ? Math.round(manual.totalVisitors / lifeDays) : null;
   const visitors = manual.avgVisitors ?? (manual.todayVisitors != null || lifeAvg != null ? Math.max(manual.todayVisitors ?? 0, lifeAvg ?? 0) : undefined);
   // 인기글 조회수는 읽을 수 없어, 주간 방문자 수에서 어림한다
-  const views = visitors != null ? Math.round(visitors * 7 * VIEWS_PER_WEEKLY_VISITOR) : null;
+  const views = visitors != null ? estimateTopViews(visitors * 7) : null;
   const stage = views != null ? viewStage(views) : 0;
   const aAxes: AxisScore[] = [
     axis("expertise", "전문성", 25, [
@@ -132,7 +132,7 @@ export function diagnoseBlog(posts: RssPost[], manual: ManualStats, scored: Scor
     axis("exp", "전문성·경험", 25, scored && scored.count
       ? [
           { label: "경험(1인칭) 점수", value: `${Math.round(scored.experience * 100)}/100`, max: 8, got: 8 * scored.experience, note: `채점한 글 ${scored.count}편 평균` },
-          { label: "정보성 점수", value: `${Math.round(scored.expertise * 100)}/100`, max: 8, got: 8 * scored.expertise },
+          { label: "정보성 점수", value: `${Math.round(scored.expertise * B.infoScale * 100)}/100`, max: 8, got: 8 * scored.expertise * B.infoScale },
           { label: "글당 사진 수", value: `${r1(scored.photos)}장`, max: 6, got: 6 * clamp01(scored.photos / B.fullPhotos), note: `${B.fullPhotos}장이면 만점` },
           { label: "동영상을 넣은 글", value: st ? `${Math.round(st.videoRate * 100)}%` : "확인 필요", max: 3, got: st ? 3 * clamp01(st.videoRate / 0.3) : null },
         ]
@@ -151,9 +151,9 @@ export function diagnoseBlog(posts: RssPost[], manual: ManualStats, scored: Scor
     ]),
     axis("read", "가독성", 20, st && st.count
       ? [
-          { label: "글당 소제목 수", value: `${r1(st.heads)}개`, max: 8, got: 8 * clamp01(st.heads / B.fullHeads), note: `본문을 읽은 ${st.count}편 평균, ${B.fullHeads}개 이상이면 만점` },
-          { label: "목록·표를 쓴 글", value: `${Math.round(st.listRate * 100)}%`, max: 6, got: 6 * clamp01(st.listRate) },
-          { label: "사진 대비 설명 글", value: `${Math.round(st.textRatio * 100)}%`, max: 6, got: 6 * clamp01(st.textRatio), note: `사진 1장당 ${B.charsPerPhoto}자 목표` },
+          { label: "글당 소제목 수", value: `${r1(st.heads)}개`, max: 10, got: 10 * clamp01(st.heads / B.fullHeads), note: `본문을 읽은 ${st.count}편 평균, ${B.fullHeads}개 이상이면 만점` },
+          { label: "목록·표를 쓴 글", value: `${Math.round(st.listRate * 100)}%`, max: 5, got: 5 * clamp01(st.listRate) },
+          { label: "사진 대비 설명 글", value: `${Math.round(st.textRatio * 100)}%`, max: 5, got: 5 * clamp01(st.textRatio), note: `사진 1장당 ${B.charsPerPhoto}자 목표` },
         ]
       : [{ label: "글 구조", value: "분석하기를 누르면 본문을 읽어 채웁니다", max: 20, got: null }]),
     axis("active", "활동성·최신성", 15, [
