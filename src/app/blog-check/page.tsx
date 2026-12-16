@@ -84,6 +84,23 @@ export default function BlogAnalysisPage() {
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [openFix, setOpenFix] = useState("");
   const [more, setMore] = useState(false);
+  const [expo, setExpo] = useState<Record<string, { state: string; rank?: number; note?: string }>>({});
+  const [expoBusy, setExpoBusy] = useState(false);
+  const [expoMsg, setExpoMsg] = useState("");
+  const checkExposure = async () => {
+    if (!data || expoBusy) return;
+    setExpoBusy(true); setExpoMsg("");
+    try {
+      const res = await api("/api/blog-check/missing", { body: { posts: data.recent.slice(0, 8).map((p) => ({ url: p.url, title: p.title, publishedAt: p.publishedAt })) } });
+      const j = await res.json();
+      if (!res.ok) { setExpoMsg(j.error || "확인하지 못했습니다."); return; }
+      const next: Record<string, { state: string; rank?: number; note?: string }> = {};
+      (j.results as { url: string; state: string; rank?: number; note?: string }[]).forEach((r) => { next[r.url] = r; });
+      setExpo(next);
+      const miss = Object.values(next).filter((r) => r.state === "missing").length;
+      setExpoMsg(miss ? `최근 글 ${Object.keys(next).length}편 중 ${miss}편이 제목 검색에 잡히지 않습니다.` : `최근 글 ${Object.keys(next).length}편을 확인했습니다. 누락으로 보이는 글은 없습니다.`);
+    } catch { setExpoMsg("확인하지 못했습니다. 잠시 뒤 다시 눌러 주세요."); } finally { setExpoBusy(false); }
+  };
 
   const loadHistory = async () => {
     try { const j = await (await api("/api/blog-check/blog")).json(); if (j.items) setHistory(j.items); return (j.items || []) as HistoryItem[]; } catch { return []; }
@@ -291,10 +308,14 @@ export default function BlogAnalysisPage() {
                 </div>
               ) : <Empty>아직 채점한 글이 없습니다. 분석하기를 누르면 최근 글의 본문을 읽어 채점합니다.</Empty>}
               {data.scoredAvg && <p className="mt-2 text-xs text-[#8a99ad]">※ 최근 글 {data.scoredAvg.count}편의 평균입니다. {data.scoredAvg.ai}편은 AI 정밀 채점, 나머지는 본문을 읽어 규칙만으로 낸 추정 점수입니다.</p>}
-              <div className="mt-4 overflow-x-auto">
-                <table className="w-full min-w-[720px] text-sm">
+              <div className="mt-4 flex flex-wrap items-center gap-3">
+                <button type="button" id="expo-check" onClick={checkExposure} disabled={expoBusy} className={btnGhostCls}>{expoBusy ? "확인하는 중" : "글 누락 확인 (최근 8편)"}</button>
+                {expoMsg && <span id="expo-msg" className="text-xs text-[#8a99ad]">{expoMsg}</span>}
+              </div>
+              <div className="mt-3 overflow-x-auto">
+                <table className="w-full min-w-[800px] text-sm">
                   <thead><tr className="border-b border-[rgba(138,153,173,0.24)] text-left text-xs text-[#8a99ad]">
-                    <th className="py-2.5 pr-3 font-semibold">제목</th><th className="px-2 font-semibold">등급</th><th className="px-2 font-semibold">본문 신호</th><th className="px-2 font-semibold">고칠 점</th><th className="px-2 font-semibold">댓글+공감</th><th className="px-2 text-right font-semibold">진단</th></tr></thead>
+                    <th className="py-2.5 pr-3 font-semibold">제목</th><th className="px-2 font-semibold">등급</th><th className="px-2 font-semibold">본문 신호</th><th className="px-2 font-semibold">고칠 점</th><th className="px-2 font-semibold">검색 노출</th><th className="px-2 font-semibold">댓글+공감</th><th className="px-2 text-right font-semibold">진단</th></tr></thead>
                   <tbody>
                     {data.recent.slice(0, more ? 30 : 8).map((p) => {
                       const n = p.fixes ? p.fixes.length : null;
@@ -312,12 +333,20 @@ export default function BlogAnalysisPage() {
                             <td className="px-2">{n == null ? <span className="text-xs text-[#56657a]">{p.post ? "다시 분석 필요" : "–"}</span> : n === 0 ? <span className="text-xs font-bold" style={{ color: C.good }}>없음</span> : (
                               <button type="button" aria-expanded={open} onClick={() => setOpenFix(open ? "" : p.url)} className="whitespace-nowrap rounded-md px-2 py-1 text-xs font-bold hover:bg-[#1a2333]" style={{ color: n >= 3 ? C.bad : C.warn }}>{n}건 {open ? "▴" : "▾"}</button>
                             )}</td>
+                            <td className="whitespace-nowrap px-2 text-xs" title={expo[p.url]?.note}>{(() => {
+                              const x = expo[p.url];
+                              if (!x) return <span className="text-[#56657a]">–</span>;
+                              if (x.state === "found") return <b style={{ color: C.good }}>검색됨 · {x.rank}번째</b>;
+                              if (x.state === "missing") return <b style={{ color: C.bad }}>안 잡힘</b>;
+                              if (x.state === "wait") return <b style={{ color: C.warn }}>반영 대기</b>;
+                              return <span className="text-[#56657a]">확인 실패</span>;
+                            })()}</td>
                             <td className="px-2 text-[#8a99ad]">{p.reactions ?? "–"}</td>
                             <td className="pl-2 text-right"><Link className="whitespace-nowrap font-semibold text-[#22d3ee]" href={href}>진단</Link></td>
                           </tr>
                           {open && p.fixes && (
                             <tr className="border-b border-[rgba(138,153,173,0.1)] bg-[#0f1620]">
-                              <td colSpan={6} className="px-4 pb-4 pt-1">
+                              <td colSpan={7} className="px-4 pb-4 pt-1">
                                 <p className="text-xs font-bold" style={{ color: C.bad }}>고칠 점 {p.fixes.length}개</p>
                                 <ol className="mt-2 space-y-2.5 text-[13px] leading-relaxed text-[#c8d3e0]">
                                   {p.fixes.map((f, i) => (
@@ -339,7 +368,7 @@ export default function BlogAnalysisPage() {
                 </table>
               </div>
               {data.recent.length > 8 && <button type="button" className={`${btnGhostCls} mt-4`} onClick={() => setMore((v) => !v)}>{more ? "접기" : `최신글 더보기 (+${Math.min(30, data.recent.length) - 8})`}</button>}
-              <p className="mt-3 text-xs text-[#56657a]">고칠 점은 본문을 읽어 규칙으로 찾은 것입니다. 분석할 때마다 새 글을 15편까지 더 읽습니다. 검색 노출 여부는 네이버가 공개하지 않아 표시하지 않습니다.</p>
+              <p className="mt-3 text-xs text-[#56657a]">고칠 점은 본문을 읽어 규칙으로 찾은 것입니다. 분석할 때마다 새 글을 15편까지 더 읽습니다. 글 누락 확인은 글 제목 그대로 네이버 블로그 검색을 해서 결과 100건 안에 그 글이 있는지 봅니다. 실제 검색 화면의 순위와는 다를 수 있고, &quot;안 잡힘&quot;이 이틀 넘게 이어지면 누락을 의심해 볼 만합니다.</p>
             </Card>
           </div>
         </div>

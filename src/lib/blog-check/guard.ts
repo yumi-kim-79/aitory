@@ -62,9 +62,9 @@ export async function scopedDocs(a: Pick<Access, "admin" | "sid">, col: string, 
 }
 
 /** 하루 사용 한도 (베타 사용자). 서버 부담과 AI 비용을 막는 용도다. 관리자는 제한이 없다. */
-export const DAILY_LIMITS = { blog: 30, ai: 20, keyword: 30, trend: 60 } as const;
+export const DAILY_LIMITS = { blog: 30, ai: 20, keyword: 30, trend: 60, missing: 5 } as const;
 export type QuotaKind = keyof typeof DAILY_LIMITS;
-const QUOTA_LABEL: Record<QuotaKind, string> = { blog: "블로그 분석", ai: "AI 정밀 채점", keyword: "키워드 조회", trend: "트렌드 조회" };
+const QUOTA_LABEL: Record<QuotaKind, string> = { blog: "블로그 분석", ai: "AI 정밀 채점", keyword: "키워드 조회", trend: "트렌드 조회", missing: "글 누락 확인" };
 const kstToday = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
 
 /** 한도 안이면 사용 횟수를 올리고 null, 넘었으면 429 응답을 돌려준다. */
@@ -80,7 +80,7 @@ export async function takeQuota(a: Access, kind: QuotaKind, n = 1): Promise<Resp
 }
 
 export async function quotaUsed(a: Access): Promise<Record<QuotaKind, number>> {
-  const out = { blog: 0, ai: 0, keyword: 0, trend: 0 };
+  const out = { blog: 0, ai: 0, keyword: 0, trend: 0, missing: 0 };
   try {
     const d = (await adminDb.collection("blogcheck_quota").doc(`${a.userId}_${kstToday()}`).get()).data() || {};
     (Object.keys(out) as QuotaKind[]).forEach((k) => { out[k] = Number(d[k]) || 0; });

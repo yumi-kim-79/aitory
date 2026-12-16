@@ -112,7 +112,7 @@ export async function POST(request: Request) {
           try {
             const { id: _omit, fetchedBody: _fb, items: _items, sections: _sections, rank: r, ...doc } = result;
             void _omit; void _fb; void _items; void _sections;
-            const ref = await adminDb.collection("blogcheck_scores").add({ ...doc, rank: r ?? null, photos: rule.metrics.imgN, findingCount: findings.length, userId: auth.userId, uid: auth.sid });
+            const ref = await adminDb.collection("blogcheck_scores").add(JSON.parse(JSON.stringify({ ...doc, rank: r ?? null, photos: rule.metrics.imgN, findingCount: findings.length, userId: auth.userId, uid: auth.sid })));
             result.id = ref.id;
           } catch (e) {
             notes.push("기록 저장 실패: " + (e instanceof Error ? e.message : String(e)));
