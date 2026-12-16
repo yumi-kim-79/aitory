@@ -19,7 +19,7 @@ interface Recent {
 }
 interface HistoryItem { id: string; blogId: string; title: string; createdAt: string; score: number; grade: string }
 interface Result {
-  blog: { blogId: string; title: string; nickname: string; topic: string; mateTopic: string; listCount: number; rssCount: number; storedCount: number };
+  blog: { blogId: string; title: string; nickname: string; topic: string; mateTopic: string; listCount: number; rssCount: number; storedCount: number; mate?: { is: boolean; topic?: string; year?: number; month?: number } | null; citations?: { total: number; month: number; selection: number; monthNo?: number; selectionMonthNo?: number } | null; influencer?: boolean | null };
   info: ManualStats;
   autoKeys: string[];
   failed: string[];
@@ -238,6 +238,14 @@ export default function BlogAnalysisPage() {
             )}
             {data.blog.mateTopic && (
               <p className="mt-3 text-sm text-[#c8d3e0]">이 블로그의 주제는 {data.blog.topic}이고, 메이트 선정 주제로는 <b className="text-[#eef4fb]">{data.blog.mateTopic}</b>에 해당합니다. <Link href="/blog-check/mate" className="font-semibold text-[#22d3ee]">{data.blog.mateTopic} 메이트 순위 보기</Link></p>
+            )}
+            {(data.blog.mate || data.blog.citations || data.blog.influencer) && (
+              <div id="mate-status" className="mt-3 flex flex-wrap items-center gap-2 text-[13px] text-[#c8d3e0]">
+                {data.blog.mate?.is && <span className="rounded-md bg-[rgba(34,211,238,0.14)] px-2 py-1 font-bold text-[#22d3ee]">블로그 메이트{data.blog.mate.topic ? ` · ${data.blog.mate.topic}` : ""}{data.blog.mate.month ? ` · ${data.blog.mate.month}월 선정` : ""}</span>}
+                {data.blog.mate && !data.blog.mate.is && <span className="rounded-md bg-[#0f1620] px-2 py-1 text-[#8a99ad]">아직 블로그 메이트가 아닙니다</span>}
+                {data.blog.influencer && <span className="rounded-md bg-[rgba(167,139,250,0.16)] px-2 py-1 font-bold text-[#c4b5fd]">인플루언서</span>}
+                {data.blog.citations && <span>AI 브리핑 인용 누적 <b className="text-[#eef4fb]">{data.blog.citations.total.toLocaleString()}</b>회 · {data.blog.citations.monthNo ? `${data.blog.citations.monthNo}월` : "이번 달"} <b className="text-[#eef4fb]">{data.blog.citations.month.toLocaleString()}</b>회 · {data.blog.citations.selectionMonthNo ? `${data.blog.citations.selectionMonthNo}월(선정 기준)` : "선정 기준 달"} <b className="text-[#eef4fb]">{data.blog.citations.selection.toLocaleString()}</b>회</span>}
+              </div>
             )}
             <p className="mt-3 text-xs text-[#56657a]">공개 글 목록 {data.blog.listCount}건과 RSS {data.blog.rssCount}건을 읽었고, 쌓아 둔 글은 모두 {data.blog.storedCount}건입니다. 발행 현황은 최근 {d.stats.coverageDays}일 기준입니다.</p>
           </Card>

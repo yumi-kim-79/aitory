@@ -123,7 +123,7 @@ export async function analyzeBlog(blogId: string, manualIn: ManualStats = {}, sc
   } catch (e) { console.error("[blog-check/blog] 일별 기록 저장 실패:", e instanceof Error ? e.message : e); }
 
   return {
-    blog: { blogId, title: info.blogName || rssR.title || blogId, nickname: info.nickname || "", topic: info.topic || "", mateTopic: mateTopicOf(info.topic || ""), listCount: info.posts.length, rssCount: rssR.posts.length, storedCount: posts.length },
+    blog: { blogId, title: info.blogName || rssR.title || blogId, nickname: info.nickname || "", topic: info.topic || "", mateTopic: mateTopicOf(info.topic || ""), listCount: info.posts.length, rssCount: rssR.posts.length, storedCount: posts.length, mate: info.mate ?? null, citations: info.citations ?? null, influencer: info.influencer ?? null },
     info: stats,
     autoKeys: Object.entries(auto).filter(([, v]) => v != null).map(([k]) => k),
     failed: info.failed,
