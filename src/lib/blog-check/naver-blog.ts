@@ -156,8 +156,8 @@ export async function fetchNaverBlogInfo(blogId: string, days = 37, maxPages = 1
 
 /** 글 화면에 들어 있는 네이버 주제(예: IT·컴퓨터)를 찾는다. 2026-12 실제 화면에서 확인한 형태 순서대로 본다. */
 export function topicFromHtml(html: string): string | undefined {
-  const clean = (v: string) => v.replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/\s+/g, " ").trim();
-  const a = html.match(/[^_a-zA-Z]directory_name\\?["']\s*:\s*\\?["']([^"'\\<>{}]{1,30})/)?.[1];
+  const clean = (v: string) => v.replace(/\\+u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/\s+/g, " ").trim();
+  const a = html.match(/[^_a-zA-Z]directory_name\\?["']\s*:\s*\\?["']((?:[^"'\\<>{}]|\\+u[0-9a-fA-F]{4}){1,40})/)?.[1];
   if (a && clean(a)) return clean(a);
   const b = html.match(/directoryName\s*=\s*\\?["']([^"'\\&<>]{1,90})/)?.[1];
   if (b) { try { const d = clean(decodeURIComponent(b)); if (d) return d; } catch { /* 풀 수 없는 값이면 다음 형태로 넘어간다 */ } }
