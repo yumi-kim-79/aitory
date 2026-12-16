@@ -23,7 +23,7 @@ const ENDPOINTS = [
   (id: string, n: number) => `contributors?topicIds=${id}&count=${n}`,
 ];
 
-export interface CollectedMate { nickname: string; blogId: string; citationsTotal: number; image?: string; influencer?: boolean }
+export interface CollectedMate { nickname: string; blogId: string; citationsTotal: number; image?: string; influencer?: boolean; isNew?: boolean }
 export interface CollectResult {
   topic: string;
   topicId: string;
@@ -147,7 +147,7 @@ export async function collectMates(topic: string): Promise<CollectResult> {
         const mates = items.map((o) => {
           const prof = isObj(o.profile) ? o.profile : o;
           const image = imageOf(prof) || imageOf(o);
-          return { blogId: idOf(o), nickname: nickOf(prof) || nickOf(o) || idOf(o), citationsTotal: citeOf(o) ?? 0, ...(image ? { image } : {}), ...(influencerOf(o) ? { influencer: true } : {}) };
+          return { blogId: idOf(o), nickname: nickOf(prof) || nickOf(o) || idOf(o), citationsTotal: citeOf(o) ?? 0, ...(image ? { image } : {}), ...(influencerOf(o) ? { influencer: true } : {}), ...(prof.isNewContributor === true ? { isNew: true } : {}) };
         });
         const seen = new Set<string>();
         const uniq = mates.filter((m) => m.blogId && !seen.has(m.blogId) && seen.add(m.blogId));
@@ -213,7 +213,7 @@ export async function probePastMates(topic: string, month: string): Promise<Prob
     try {
       const r = await get(url);
       const ids = r.json === undefined ? [] : findItems(r.json).map(idOf).filter(Boolean);
-      const key = ids.join(",");
+      const key = [...ids].sort().join(","); // 응답 순서는 호출마다 섞여 나오므로 정렬해서 비교한다
       if (url === now) nowIds = key;
       rows.push({ url, status: r.status, count: ids.length, firstIds: ids.slice(0, 4), ...(url === now ? {} : { sameAsNow: !!key && key === nowIds }), sample: r.text.slice(0, url === now ? 0 : 400) });
     } catch (e) { rows.push({ url, status: e instanceof Error ? e.message : "연결 실패", count: 0, firstIds: [], sample: "" }); }

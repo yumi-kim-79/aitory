@@ -8,7 +8,7 @@ import { bookmarkletCode, parseMonthPair } from "@/lib/blog-check/ours-button";
 interface OursExtra { approx?: boolean; monthly?: { month: number; count: number } | null; basis?: { month: number; count: number } | null }
 const short = (n: number) => (n >= 1e8 ? `${+(n / 1e8).toFixed(1)}억` : n >= 1e4 ? `${+(n / 1e4).toFixed(1)}만` : n >= 1e3 ? `${+(n / 1e3).toFixed(1)}천` : String(n));
 
-interface Mate { nickname: string; blogId: string; citationsTotal: number; topic?: string; image?: string; influencer?: boolean }
+interface Mate { nickname: string; blogId: string; citationsTotal: number; topic?: string; image?: string; influencer?: boolean; isNew?: boolean }
 const ALL = "전체";
 const median = (a: number[]) => { const s = [...a].sort((x, y) => x - y); return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : Math.round((s[s.length / 2 - 1] + s[s.length / 2]) / 2)) : 0; };
 interface MateList { id: string; month: string; topic: string; mates: Mate[]; ours?: number | null; source?: string; collectedAt?: string; prev?: { collectedAt?: string | null; ranks: Record<string, number> } | null; rawFirst?: string | null }
@@ -160,6 +160,8 @@ export default function MatePage() {
     } catch (e) { setAutoMsg(e instanceof Error ? e.message : "가져오기에 실패했습니다."); } finally { setBusy(""); }
   };
   const change = (m: Mate, rank: number) => {
+    const newTag = <span title="이번 달 처음 선정" className="rounded bg-[rgba(34,211,238,0.14)] px-1.5 py-0.5 text-[11px] font-bold text-[#22d3ee]">NEW</span>;
+    if (m.isNew) return newTag; // 네이버 명단의 "새로 선정" 표시
     if (!prevRanks || !m.blogId) return <span className="text-[#56657a]">·</span>;
     const was = prevRanks[m.blogId];
     if (!was) return <span className="rounded bg-[rgba(34,211,238,0.14)] px-1.5 py-0.5 text-[11px] font-bold text-[#22d3ee]">NEW</span>;
@@ -293,7 +295,7 @@ export default function MatePage() {
                   </tr>
                 ))}</tbody></table></div>
               <p className="mt-3 text-xs text-[#56657a]">{topic === ALL ? `${list.mates.length}명 중 위에서 200명 표시 중.` : `${list.mates.length}명 표시 중.`}{list.collectedAt ? ` ${list.source === "auto" ? "자동 수집" : "붙여넣기"} ${new Date(list.collectedAt).toLocaleDateString("ko-KR")}.` : ""} 선정은 두 달 전 인용수 기준이라 실제 결과와 다를 수 있습니다.</p>
-              <p className="mt-1 text-xs text-[#56657a]">등락은 {prevLabel || "비교할 이전 명단이 생기면 표시됩니다 (다음 수집부터)"}{prevLabel ? " 순위 변화입니다" : ""}. 선정 월의 점선 칸은 아직 명단을 모으지 못한 달입니다.</p>
+              <p className="mt-1 text-xs text-[#56657a]">NEW는 네이버가 이번 달 새로 선정했다고 표시한 블로그입니다. 순위 등락은 {prevLabel || "비교할 이전 명단이 생기면 표시됩니다 (다음 날 수집부터)"}{prevLabel ? " 변화입니다" : ""}. 선정 월의 점선 칸은 아직 명단을 모으지 못한 달입니다.</p>
               </>)}
             </Card>
           </>
