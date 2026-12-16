@@ -2,6 +2,7 @@ import { adminDb } from "@/lib/firebase-admin";
 import { requireAdmin } from "@/lib/blog-check/guard";
 import { parseBlogId } from "@/lib/blog-check/rss";
 import { analyzeBlog } from "@/lib/blog-check/analyze";
+import { fetchRawSample } from "@/lib/blog-check/naver-blog";
 import type { ManualStats } from "@/lib/blog-check/blog-score";
 
 export const maxDuration = 60;
@@ -29,7 +30,7 @@ export async function POST(request: Request) {
   const auth = await requireAdmin(request);
   if (auth instanceof Response) return auth;
   try {
-    const body = (await request.json()) as { blog?: string; manual?: ManualStats };
+    const body = (await request.json()) as { blog?: string; manual?: ManualStats; debug?: boolean };
     const blogId = parseBlogId(body.blog || "");
     if (!blogId) return Response.json({ error: "블로그 아이디 또는 주소를 확인하세요." }, { status: 400 });
     const result = await analyzeBlog(blogId, body.manual);
@@ -41,7 +42,7 @@ export async function POST(request: Request) {
       await ref.set({ blogId, title: result.blog.title, createdAt, score: result.diagnosis.overall.score, grade: result.diagnosis.overall.grade, data: JSON.stringify(result) });
       analysisId = ref.id;
     } catch (e) { console.error("[blog-check/blog] 분석 기록 저장 실패:", e instanceof Error ? e.message : e); }
-    return Response.json({ ...result, analysisId, analyzedAt: createdAt });
+    return Response.json({ ...result, analysisId, analyzedAt: createdAt, ...(body.debug ? { debug: await fetchRawSample(blogId) } : {}) });
   } catch (error) {
     console.error("[blog-check/blog] 에러:", error instanceof Error ? error.message : error);
     return fail(error);

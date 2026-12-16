@@ -205,3 +205,33 @@ export function parsePostUrl(url: string): { blogId: string; logNo: string } | n
   const b = url.match(/blogId=([A-Za-z0-9_-]+).*logNo=(\d{9,})/);
   return b ? { blogId: b[1], logNo: b[2] } : null;
 }
+
+/**
+ * 응답 형식 확인용: 최신 글 1건의 목록 자료 원본과, 그 글 화면에서 주제·분류와 관련돼 보이는 조각을 돌려준다.
+ * 공개 자료만 담는다. 블로그 분석 화면 주소에 ?debug=1을 붙였을 때만 쓴다.
+ */
+export async function fetchRawSample(blogId: string): Promise<{ item: string; itemKeys: string[]; hints: string[]; note?: string }> {
+  const out = { item: "", itemKeys: [] as string[], hints: [] as string[], note: undefined as string | undefined };
+  try {
+    const r = await getJson(`/api/blogs/${blogId}/post-list?categoryNo=0&itemCount=1&page=1`, blogId);
+    const arr = Array.isArray(r.items) ? r.items : Array.isArray(r.postList) ? r.postList : [];
+    const first = arr[0];
+    if (isObj(first)) {
+      out.itemKeys = Object.keys(first);
+      out.item = JSON.stringify(first).slice(0, 2500);
+      const logNo = String(first.logNo ?? "");
+      if (/^\d+$/.test(logNo)) {
+        const res = await fetch(`${M}/PostView.naver?blogId=${blogId}&logNo=${logNo}`, { headers: { "User-Agent": UA, Referer: `${M}/${blogId}` }, cache: "no-store" });
+        const html = await res.text();
+        const seen = new Set<string>();
+        for (const m of html.matchAll(/[A-Za-z_]*(?:[Dd]irectory|[Tt]opic|[Tt]heme|[Ss]ubject)[A-Za-z_]*["']?\s*[:=]\s*["']?[^,"'<>{}\n]{0,40}/g)) {
+          const t = m[0].replace(/\s+/g, " ").trim();
+          if (!seen.has(t)) { seen.add(t); out.hints.push(t); }
+          if (out.hints.length >= 40) break;
+        }
+        for (const m of html.matchAll(/<meta[^>]+(?:property|name)="([^"]*(?:section|category|tag|blog)[^"]*)"[^>]*content="([^"]{0,80})"/gi)) out.hints.push(`meta ${m[1]} = ${m[2]}`);
+      }
+    } else out.note = `글 목록 응답에 글이 없습니다. 키: ${Object.keys(r).join(", ")}`;
+  } catch (e) { out.note = e instanceof Error ? e.message : String(e); }
+  return out;
+}
