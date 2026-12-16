@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
+import { AccessContext, AccessInfo, useApi } from "@/components/blog-check/ui";
 
 const MENU = [
   { href: "/blog-check", label: "블로그 분석" },
@@ -11,21 +13,44 @@ const MENU = [
   { href: "/blog-check/mate", label: "메이트 분석" },
   { href: "/blog-check/draft", label: "글 진단" },
   { href: "/blog-check/citation", label: "인용 추적" },
+  { href: "/blog-check/guide", label: "가이드" },
 ];
 
 export default function BlogCheckLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { user, loading } = useAuth();
+  const api = useApi();
+  // 권한은 서버에 물어본다: 관리자이거나 베타 사용자 명단에 있는 계정만 쓸 수 있다
+  const [acc, setAcc] = useState<AccessInfo | null>(null);
+  // 서버가 주는 회원 정보에는 uid 대신 id가 오므로 이메일로 로그인 여부를 본다
+  const uid = user?.email;
+  useEffect(() => {
+    if (!uid) return;
+    let alive = true;
+    api("/api/blog-check/me").then((r) => r.json()).then((j) => { if (alive) setAcc({ access: !!j.access, admin: !!j.admin, limits: j.limits ?? null, used: j.used ?? null }); }).catch(() => { if (alive) setAcc({ access: false, admin: false }); });
+    return () => { alive = false; };
+  }, [uid, api]);
+  const kakao = process.env.NEXT_PUBLIC_BLOGCHECK_KAKAO_URL || "https://pf.kakao.com/_SqLmX/chat";
 
+  // 가이드 글은 로그인 없이 누구나 읽는다
+  const open = pathname.startsWith("/blog-check/guide");
   let body: React.ReactNode = children;
-  if (loading) body = <p className="py-20 text-center text-sm text-[#8a99ad]">불러오는 중</p>;
+  if (open) body = children;
+  else if (loading) body = <p className="py-20 text-center text-sm text-[#8a99ad]">불러오는 중</p>;
   else if (!user) body = <p className="py-20 text-center text-[#8a99ad]">로그인이 필요합니다. <Link href="/auth/signin" className="text-[#22d3ee] underline">로그인</Link></p>;
-  else if (user.role !== "admin") body = <p className="py-20 text-center text-[#8a99ad]">아직 준비 중인 도구입니다.</p>;
+  else if (!acc) body = <p className="py-20 text-center text-sm text-[#8a99ad]">불러오는 중</p>;
+  else if (!acc.access) body = (
+    <div className="mx-auto max-w-lg py-20 text-center">
+      <p className="text-lg font-bold text-[#eef4fb]">지금은 베타 사용자만 쓸 수 있습니다</p>
+      <p className="mt-3 text-sm leading-relaxed text-[#8a99ad]">카카오톡 채널로 베타 사용을 신청해 주세요. 신청할 때 <b className="text-[#eef4fb]">{user.email}</b> 이메일을 알려 주시면 이 계정으로 바로 쓸 수 있게 열어 드립니다.</p>
+      {kakao && <a href={kakao} target="_blank" rel="noopener noreferrer" className="mt-6 inline-flex min-h-[44px] items-center rounded-xl bg-[#fee500] px-6 text-[15px] font-bold text-[#191600]">카카오톡 채널로 신청하기</a>}
+    </div>
+  );
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 pb-20">
       <nav className="-mx-4 flex gap-1 overflow-x-auto border-b border-[rgba(138,153,173,0.14)] px-4" aria-label="블로그 진단 메뉴">
-        {MENU.map((m) => {
+        {[...MENU, ...(acc?.admin ? [{ href: "/blog-check/beta", label: "베타 사용자" }] : [])].map((m) => {
           const on = m.href === "/blog-check" ? pathname === m.href : pathname.startsWith(m.href);
           return (
             <Link key={m.href} href={m.href} aria-current={on ? "page" : undefined}
@@ -35,7 +60,7 @@ export default function BlogCheckLayout({ children }: { children: React.ReactNod
           );
         })}
       </nav>
-      {body}
+      <AccessContext.Provider value={acc || { access: false, admin: false }}>{body}</AccessContext.Provider>
     </div>
   );
 }

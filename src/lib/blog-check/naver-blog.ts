@@ -220,12 +220,13 @@ export function parsePostUrl(url: string): { blogId: string; logNo: string } | n
  * 응답 형식 확인용: 최신 글 1건의 목록 자료 원본과, 그 글 화면에서 주제·분류와 관련돼 보이는 조각을 돌려준다.
  * 공개 자료만 담는다. 블로그 분석 화면 주소에 ?debug=1을 붙였을 때만 쓴다.
  */
-export async function fetchRawSample(blogId: string): Promise<{ item: string; itemKeys: string[]; hints: string[]; infoKeys: string[]; influencerHints: string[]; note?: string }> {
-  const out = { item: "", itemKeys: [] as string[], hints: [] as string[], infoKeys: [] as string[], influencerHints: [] as string[], note: undefined as string | undefined };
-  const grab = (text: string, from: string) => { for (const m of text.matchAll(/[A-Za-z_"'\\.\/-]{0,40}[Ii]nfluenc[^<>\n]{0,80}/g)) { if (out.influencerHints.length < 30) out.influencerHints.push(`${from}: ${m[0].replace(/\s+/g, " ")}`); } };
+export async function fetchRawSample(blogId: string): Promise<{ item: string; itemKeys: string[]; hints: string[]; infoKeys: string[]; infoPick: Record<string, string>; influencerHints: string[]; note?: string }> {
+  const out = { item: "", itemKeys: [] as string[], hints: [] as string[], infoKeys: [] as string[], infoPick: {} as Record<string, string>, influencerHints: [] as string[], note: undefined as string | undefined };
+  const grab = (text: string, from: string) => { for (const m of text.matchAll(/[A-Za-z_"'\\.\/-]{0,40}[Ii]nfluenc[^<>\n]{0,160}/g)) { if (out.influencerHints.length < 30) out.influencerHints.push(`${from}: ${m[0].replace(/\s+/g, " ")}`); } };
   try {
     const info = await getJson(`/api/blogs/${blogId}`, blogId);
     out.infoKeys = Object.keys(info);
+    for (const k of ["isNaverMateBlog", "mateInfo", "mateCitations", "powerBlog", "officialBlog", "isYearOfBlog", "lastYearOfBlog", "subscriberCount"]) if (k in info) out.infoPick[k] = JSON.stringify(info[k] ?? null).slice(0, 600);
     grab(JSON.stringify(info), "info");
   } catch (e) { out.note = `블로그 정보: ${e instanceof Error ? e.message : String(e)}`; }
   try {

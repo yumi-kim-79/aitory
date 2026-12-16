@@ -5,6 +5,7 @@ import { diagnoseBlog, ManualStats, quickTitleCheck, ScoredAvg } from "@/lib/blo
 import { runRules, summarize } from "@/lib/blog-check/rules";
 import { AXES, BLOG_B, RUBRIC_VERSION } from "@/lib/blog-check/rubric";
 import { mateTopicOf } from "@/lib/blog-check/mate-topics";
+import { scopedDocs, scopedId } from "@/lib/blog-check/guard";
 import { buildFixes, PostFix } from "@/lib/blog-check/fixes";
 
 const norm = (s: string) => s.replace(/\s/g, "").toLowerCase();
@@ -17,7 +18,7 @@ const AUTO_V = 4; // 자동 채점에 담는 값이 늘면 올린다. 다르면 
 interface ScoreDoc { id: string; stage: string; title: string; url?: string; total: number; grade: string; axes: Record<string, number>; photos?: number; findingCount?: number; ai?: boolean; createdAt: string }
 
 /** 블로그 하나를 분석한다: 공개 자료 수집 → 글 목록 저장 → 새 글 규칙 채점 → 지수 계산 → 일별 기록 저장 */
-export async function analyzeBlog(blogId: string, manualIn: ManualStats = {}) {
+export async function analyzeBlog(blogId: string, manualIn: ManualStats = {}, scope: { admin: boolean; sid: string } = { admin: true, sid: "admin" }) {
   const [rssR, info] = await Promise.all([
     fetchBlogRss(blogId).catch((e): RssBlog & { error?: string } => ({ blogId, title: "", description: "", posts: [], error: e instanceof Error ? e.message : String(e) })),
     fetchNaverBlogInfo(blogId),
@@ -74,8 +75,8 @@ export async function analyzeBlog(blogId: string, manualIn: ManualStats = {}) {
   // 글 진단(AI) 기록
   let scores: ScoreDoc[] = [];
   try {
-    const s = await adminDb.collection("blogcheck_scores").orderBy("createdAt", "desc").limit(200).get();
-    scores = s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ScoreDoc, "id">) }));
+    const s = (await scopedDocs(scope, "blogcheck_scores", 300)).sort((a, b) => String(b.data().createdAt || "").localeCompare(String(a.data().createdAt || ""))).slice(0, 200);
+    scores = s.map((d) => ({ id: d.id, ...(d.data() as Omit<ScoreDoc, "id">) }));
   } catch (e) { console.error("[blog-check/blog] 채점 기록 읽기 실패:", e instanceof Error ? e.message : e); }
   const find = (p: StoredPost, stage: string) => scores.find((s) => s.stage === stage && (!!s.url?.includes(p.logNo) || norm(s.title) === norm(p.title)));
 
@@ -118,7 +119,7 @@ export async function analyzeBlog(blogId: string, manualIn: ManualStats = {}) {
   // 오늘의 우리 점수를 일별 기록에 남긴다 (추이 그래프용)
   try {
     const today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
-    await adminDb.collection("blogcheck_daily").doc(today).set({ date: today, blogId, ourChannelScore: diagnosis.overall.score, ourA: diagnosis.a.score, ourB: diagnosis.b.score, ...(scored ? { ourC: Math.round(scored.total * 10) / 10 } : {}), ...(stats.todayVisitors != null ? { visitors: stats.todayVisitors } : {}), ...(stats.neighbors != null ? { neighbors: stats.neighbors } : {}) }, { merge: true });
+    await adminDb.collection("blogcheck_daily").doc(scopedId(scope, today)).set({ uid: scope.sid, date: today, blogId, ourChannelScore: diagnosis.overall.score, ourA: diagnosis.a.score, ourB: diagnosis.b.score, ...(scored ? { ourC: Math.round(scored.total * 10) / 10 } : {}), ...(stats.todayVisitors != null ? { visitors: stats.todayVisitors } : {}), ...(stats.neighbors != null ? { neighbors: stats.neighbors } : {}) }, { merge: true });
   } catch (e) { console.error("[blog-check/blog] 일별 기록 저장 실패:", e instanceof Error ? e.message : e); }
 
   return {

@@ -1,5 +1,5 @@
 import { adminDb } from "@/lib/firebase-admin";
-import { requireAdmin } from "@/lib/blog-check/guard";
+import { owns, requireAccess, scopedDocs } from "@/lib/blog-check/guard";
 
 export const maxDuration = 30;
 const COL = "blogcheck_refresh";
@@ -24,11 +24,11 @@ function clean(b: Body) {
 
 /** 갱신 대상 검색어 목록 */
 export async function GET(request: Request) {
-  const auth = await requireAdmin(request);
+  const auth = await requireAccess(request);
   if (auth instanceof Response) return auth;
   try {
-    const snap = await adminDb.collection(COL).limit(300).get();
-    return Response.json({ items: snap.docs.map((d) => ({ id: d.id, ...d.data() })) });
+    const docs = await scopedDocs(auth, COL, 300);
+    return Response.json({ items: docs.map((d) => ({ id: d.id, ...d.data() })) });
   } catch (error) {
     return Response.json({ error: error instanceof Error ? error.message : "알 수 없는 오류" }, { status: 500 });
   }
@@ -36,16 +36,16 @@ export async function GET(request: Request) {
 
 /** 한 개 또는 여러 개(items) 추가. 같은 검색어가 있으면 덮어쓴다. */
 export async function POST(request: Request) {
-  const auth = await requireAdmin(request);
+  const auth = await requireAccess(request);
   if (auth instanceof Response) return auth;
   try {
     const b = (await request.json()) as Body;
     const list = (b.items || [b]).map(clean).filter((x) => x.keyword);
     if (!list.length) return Response.json({ error: "검색어가 필요합니다." }, { status: 400 });
-    const existing = await adminDb.collection(COL).limit(300).get();
-    const byKw = new Map(existing.docs.map((d) => [d.data().keyword as string, d.ref]));
+    const existing = await scopedDocs(auth, COL, 300);
+    const byKw = new Map(existing.map((d) => [d.data().keyword as string, d.ref]));
     const batch = adminDb.batch();
-    list.slice(0, 100).forEach((x) => batch.set(byKw.get(x.keyword as string) || adminDb.collection(COL).doc(), { ...x, updatedAt: new Date().toISOString() }, { merge: true }));
+    list.slice(0, 100).forEach((x) => batch.set(byKw.get(x.keyword as string) || adminDb.collection(COL).doc(), { ...x, uid: auth.sid, updatedAt: new Date().toISOString() }, { merge: true }));
     await batch.commit();
     return Response.json({ success: true, count: list.length });
   } catch (error) {
@@ -54,12 +54,13 @@ export async function POST(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  const auth = await requireAdmin(request);
+  const auth = await requireAccess(request);
   if (auth instanceof Response) return auth;
   try {
     const b = (await request.json()) as Body;
     if (!b.id) return Response.json({ error: "id 필수" }, { status: 400 });
     const ref = adminDb.collection(COL).doc(b.id);
+    if (!owns(auth, (await ref.get()).data())) return Response.json({ error: "항목을 찾지 못했습니다." }, { status: 404 });
     if (b.remove) await ref.delete();
     else await ref.set({ ...clean(b), updatedAt: new Date().toISOString() }, { merge: true });
     return Response.json({ success: true });

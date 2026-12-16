@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { btnCls, btnGhostCls, Card, Empty, inputCls, useApi } from "@/components/blog-check/ui";
+import { btnCls, btnGhostCls, Card, Empty, inputCls, useAccess, useApi } from "@/components/blog-check/ui";
 import { MATE_TOPICS, normalizeMateTopic } from "@/lib/blog-check/mate-topics";
 import { bookmarkletCode, parseMonthPair } from "@/lib/blog-check/ours-button";
 
@@ -48,6 +48,7 @@ const thisMonth = () => { const d = new Date(); return `${d.getFullYear()}-${Str
 
 export default function MatePage() {
   const api = useApi();
+  const { admin } = useAccess();
   const [lists, setLists] = useState<MateList[]>([]);
   const [hists, setHists] = useState<MateHistory[]>([]);
   const [histText, setHistText] = useState("");
@@ -226,9 +227,9 @@ export default function MatePage() {
         <label className="text-xs text-[#8a99ad]">우리 블로그 누적 인용수
           <input id="mate-ours" type="number" min={0} className={`${inputCls} mt-1 !w-44`} value={ours} onChange={(e) => { setOurs(e.target.value); try { localStorage.setItem("blogcheck-ours", e.target.value); } catch { /* 무시 */ } }} onBlur={(e) => saveOurs(e.target.value, "manual")} />
           {oursNote && <span className="mt-1 block text-[11px] text-[#56657a]">{oursNote}</span>}</label>
-        <button type="button" className={btnCls} disabled={!!busy || topic === ALL} onClick={() => collect(false)}>{busy === "one" ? "가져오는 중…" : "이 주제 자동 가져오기"}</button>
+        {admin && <><button type="button" className={btnCls} disabled={!!busy || topic === ALL} onClick={() => collect(false)}>{busy === "one" ? "가져오는 중…" : "이 주제 자동 가져오기"}</button>
         <button type="button" className={btnGhostCls} disabled={!!busy} onClick={() => collect(true)}>{busy === "all" ? "가져오는 중…" : "전체 주제 가져오기"}</button>
-        <button type="button" className={btnGhostCls} onClick={() => setOpen((v) => !v)}>{open ? "붙여넣기 닫기" : "명단 붙여넣기"}</button>
+        <button type="button" className={btnGhostCls} onClick={() => setOpen((v) => !v)}>{open ? "붙여넣기 닫기" : "명단 붙여넣기"}</button></>}
       </div>
       <button type="button" className="mt-3 text-xs text-[#22d3ee] underline-offset-2 hover:underline" onClick={() => setHelp((v) => !v)}>{help ? "인용수 가져오기 단추 닫기" : "우리 블로그 인용수를 버튼 한 번으로 가져오기"}</button>
       {help && (
@@ -257,7 +258,7 @@ export default function MatePage() {
         </div>
       )}
 
-      {debug && (
+      {debug && admin && (
         <div className="mt-3">
           <button type="button" className={btnGhostCls} onClick={runProbe}>지난 달 명단 주소 시험</button>
           <div className="mt-3">
@@ -283,7 +284,7 @@ export default function MatePage() {
       )}
 
       <div className="mt-6">
-        {!list ? <Empty>{topic} 주제는 아직 저장된 명단이 없습니다. 자동 가져오기를 누르거나 명단 붙여넣기로 넣어 주세요.</Empty> : (
+        {!list ? <Empty>{topic} 주제는 아직 저장된 명단이 없습니다. 명단은 매일 자동으로 모읍니다.</Empty> : (
           <>
             {oursN > 0 && (
               <div className="mb-5 grid gap-3 sm:grid-cols-3">
