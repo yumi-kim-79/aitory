@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { btnCls, btnGhostCls, Card, Empty, inputCls, useAccess, useApi } from "@/components/blog-check/ui";
+import { btnCls, btnGhostCls, Card, Empty, inputCls, SelectionTiming, useAccess, useApi } from "@/components/blog-check/ui";
 import { MATE_TOPICS, normalizeMateTopic } from "@/lib/blog-check/mate-topics";
 import { bookmarkletCode, parseMonthPair } from "@/lib/blog-check/ours-button";
 
@@ -282,6 +282,8 @@ export default function MatePage() {
           </div>
         </Card>
       )}
+
+      <SelectionTiming className="mt-5" />
 
       <div className="mt-6">
         {!list ? <Empty>{topic} 주제는 아직 저장된 명단이 없습니다. 명단은 매일 자동으로 모읍니다.</Empty> : (

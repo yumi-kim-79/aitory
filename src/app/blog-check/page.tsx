@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useState } from "react";
 import Link from "next/link";
-import { Bar, btnCls, btnGhostCls, Card, Empty, Gauge, GradeBadge, inputCls, Radar, useApi, C } from "@/components/blog-check/ui";
+import { Bar, btnCls, btnGhostCls, Card, Empty, Gauge, GradeBadge, inputCls, Radar, SelectionTiming, useApi, C } from "@/components/blog-check/ui";
 import type { BlogDiagnosis, IndexScore, ManualStats } from "@/lib/blog-check/blog-score";
 import type { PostFix } from "@/lib/blog-check/fixes";
 import { ShareCard } from "@/components/blog-check/ShareCard";
@@ -247,6 +247,7 @@ export default function BlogAnalysisPage() {
                 {data.blog.citations && <span>AI 브리핑 인용 누적 <b className="text-[#eef4fb]">{data.blog.citations.total.toLocaleString()}</b>회 · {data.blog.citations.monthNo ? `${data.blog.citations.monthNo}월` : "이번 달"} <b className="text-[#eef4fb]">{data.blog.citations.month.toLocaleString()}</b>회 · {data.blog.citations.selectionMonthNo ? `${data.blog.citations.selectionMonthNo}월(선정 기준)` : "선정 기준 달"} <b className="text-[#eef4fb]">{data.blog.citations.selection.toLocaleString()}</b>회</span>}
               </div>
             )}
+            <SelectionTiming className="mt-3" />
             <p className="mt-3 text-xs text-[#56657a]">공개 글 목록 {data.blog.listCount}건과 RSS {data.blog.rssCount}건을 읽었고, 쌓아 둔 글은 모두 {data.blog.storedCount}건입니다. 발행 현황은 최근 {d.stats.coverageDays}일 기준입니다.</p>
           </Card>
 

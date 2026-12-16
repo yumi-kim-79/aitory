@@ -122,6 +122,15 @@ export async function analyzeBlog(blogId: string, manualIn: ManualStats = {}, sc
     await adminDb.collection("blogcheck_daily").doc(scopedId(scope, today)).set({ uid: scope.sid, date: today, blogId, ourChannelScore: diagnosis.overall.score, ourA: diagnosis.a.score, ourB: diagnosis.b.score, ...(scored ? { ourC: Math.round(scored.total * 10) / 10 } : {}), ...(stats.todayVisitors != null ? { visitors: stats.todayVisitors } : {}), ...(stats.neighbors != null ? { neighbors: stats.neighbors } : {}) }, { merge: true });
   } catch (e) { console.error("[blog-check/blog] 일별 기록 저장 실패:", e instanceof Error ? e.message : e); }
 
+  // 내 블로그(관리자 기준 블로그)의 인용수를 네이버가 주면 날짜별 기록에 자동으로 남긴다
+  if (scope.admin && info.citations && blogId === (process.env.BLOGCHECK_BLOG_ID || "app_monster")) {
+    try {
+      const today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+      const c = info.citations;
+      await adminDb.collection("blogcheck_ours").doc(scopedId(scope, today)).set({ uid: scope.sid, date: today, citationsTotal: c.total, source: "auto", approx: false, monthly: c.monthNo ? { month: c.monthNo, count: c.month } : null, basis: c.selectionMonthNo ? { month: c.selectionMonthNo, count: c.selection } : null, savedAt: new Date().toISOString() });
+    } catch (e) { console.error("[blog-check/blog] 인용수 저장 실패:", e instanceof Error ? e.message : e); }
+  }
+
   return {
     blog: { blogId, title: info.blogName || rssR.title || blogId, nickname: info.nickname || "", topic: info.topic || "", mateTopic: mateTopicOf(info.topic || ""), listCount: info.posts.length, rssCount: rssR.posts.length, storedCount: posts.length, mate: info.mate ?? null, citations: info.citations ?? null, influencer: info.influencer ?? null },
     info: stats,
