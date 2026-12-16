@@ -12,11 +12,11 @@ export const maxDuration = 120;
 const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 const norm = (s: string) => s.replace(/\s+/g, "");
 
+// 이 모델은 답하기 전에 생각하는 분량도 출력 토큰에 들어가므로, 답이 잘리지 않게 한도를 넉넉히 준다. temperature는 받지 않는다.
 async function ask(prompt: string, system?: string, maxTokens = 3000): Promise<string> {
   const res = await client.messages.create({
     model: SCORING_MODEL,
-    max_tokens: maxTokens,
-    temperature: 0,
+    max_tokens: Math.max(8000, maxTokens * 3),
     ...(system ? { system } : {}),
     messages: [{ role: "user", content: prompt }],
   });

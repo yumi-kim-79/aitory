@@ -18,6 +18,6 @@
     { "path": "/api/trend/auto-publish", "schedule": "0 22 * * *" },
     { "path": "/api/cron/rss-twitter", "schedule": "0 0 * * *" },
     { "path": "/api/cron/blog-check", "schedule": "30 14 * * *" },
-    { "path": "/api/cron/blog-check-mates", "schedule": "0 15 * * 0" }
+    { "path": "/api/cron/blog-check-mates", "schedule": "10 15 * * *" }
   ]
 }

@@ -13,7 +13,8 @@ export async function GET(request: Request) {
     const snap = await adminDb.collection("blogcheck_mates").limit(60).get();
     const lists = snap.docs.map((d) => ({ id: d.id, ...d.data() })) as { id: string; month?: string }[];
     lists.sort((a, b) => (b.month || "").localeCompare(a.month || ""));
-    return Response.json({ lists });
+    const hs = await adminDb.collection("blogcheck_mate_history").limit(40).get();
+    return Response.json({ lists, histories: hs.docs.map((d) => d.data()) });
   } catch (error) {
     return Response.json({ error: error instanceof Error ? error.message : "알 수 없는 오류" }, { status: 500 });
   }

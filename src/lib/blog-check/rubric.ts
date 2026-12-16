@@ -123,7 +123,7 @@ export function estimateTopViews(weeklyVisitors: number): number {
 }
 
 // 비용 추정에 쓰는 단가 (USD, 100만 토큰당). 실제 청구서와 다르면 여기만 고친다.
-export const COST = { inputPerMTok: 3, outputPerMTok: 15, krwPerUsd: 1400 };
+export const COST = { inputPerMTok: 0.1, outputPerMTok: 0.5, krwPerUsd: 1400 };
 
 /**
  * 키워드 등급. 포화율(월 발행량 / 월 검색량)이 낮을수록, 검색량이 어느 정도 있을수록 좋다.

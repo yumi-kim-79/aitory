@@ -4,7 +4,7 @@ import { MATE_TOPICS } from "@/lib/blog-check/mate-topics";
 export const maxDuration = 60;
 
 /**
- * 주 1회 메이트 공개 명단 25개 주제를 읽어 이번 달 명단으로 저장한다.
+ * 매일 0시 10분(한국 시간)에 메이트 공개 명단 25개 주제를 읽어 이번 달 명단으로 저장한다. 날마다 쌓여야 순위 등락과 달별 선정 이력이 우리 기록으로 남는다.
  * Vercel Cron이 부른다. CRON_SECRET 환경변수가 있으면 그 값으로, 없으면 Vercel Cron의 User-Agent로 확인한다.
  */
 export async function GET(request: Request) {
