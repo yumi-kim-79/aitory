@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, ReactNode, useCallback, useContext } from "react";
+import { createContext, ReactNode, useCallback, useContext, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 
 export const C = { cyan: "#22d3ee", good: "#34d399", warn: "#fbbf24", bad: "#fb7185", dim: "#8a99ad", faint: "#56657a", line: "rgba(138,153,173,0.18)", soft: "#1a2333" };
@@ -113,3 +113,23 @@ export function Bar({ label, got, max, right }: { label: string; got: number | n
 export const inputCls = "w-full rounded-xl border border-[rgba(138,153,173,0.24)] bg-[#0f1620] px-3.5 py-2.5 text-[15px] text-[#eef4fb] outline-none focus:border-[#22d3ee]";
 export const btnCls = "inline-flex min-h-[44px] items-center justify-center rounded-xl bg-[#22d3ee] px-5 text-[15px] font-bold text-[#04141a] transition-colors hover:bg-[#67e8f9] disabled:cursor-wait disabled:opacity-50";
 export const btnGhostCls = "inline-flex min-h-[40px] items-center justify-center rounded-xl border border-[rgba(138,153,173,0.28)] px-4 text-sm font-semibold text-[#eef4fb] transition-colors hover:border-[#22d3ee] disabled:opacity-50";
+
+/**
+ * 메이트 선정 시기 안내. 네이버는 선정 달의 두 달 전 인용수를 기준으로 삼는다
+ * (2026-12 선정이 10월 인용수 기준인 것을 네이버 자료에서 확인).
+ */
+export function SelectionTiming({ className = "" }: { className?: string }) {
+  const [m] = useState(() => new Date(Date.now() + 9 * 3600000).getUTCMonth() + 1); // 한국 시간 기준 이번 달
+  const mo = (n: number) => `${((n - 1 + 12) % 12) + 1}월`;
+  return (
+    <div id="selection-timing" className={`rounded-xl border border-[rgba(34,211,238,0.24)] bg-[rgba(34,211,238,0.06)] p-4 text-[13px] leading-relaxed text-[#c8d3e0] ${className}`}>
+      <p className="font-bold text-[#eef4fb]">메이트는 두 달 전 인용수로 정해집니다</p>
+      <ul className="mt-1.5 space-y-1">
+        <li>이번 {mo(m)} 선정은 <b className="text-[#eef4fb]">{mo(m - 2)}</b> 인용수가 기준이었습니다.</li>
+        <li>다음 {mo(m + 1)} 선정은 <b className="text-[#eef4fb]">{mo(m - 1)}</b> 인용수가 기준이라 이미 집계가 끝났습니다.</li>
+        <li>지금 쌓는 <b className="text-[#22d3ee]">{mo(m)} 인용수는 {mo(m + 2)} 선정</b>에 반영됩니다. 이번 달 글이 두 달 뒤 결과를 정합니다.</li>
+      </ul>
+      <p className="mt-1.5 text-xs text-[#56657a]">12월 선정 자료에서 확인한 방식이며, 네이버가 기준을 바꿀 수 있습니다.</p>
+    </div>
+  );
+}

@@ -47,6 +47,16 @@ export interface NaverBlogInfo {
   visitorsByDay: { date: string; count: number }[];
   posts: NaverPostItem[];
   failed: string[];
+  /** 네이버가 블로그 정보에 함께 주는 메이트 선정 여부와 선정 주제·달 */
+  mate?: { is: boolean; topic?: string; year?: number; month?: number };
+  /** AI 브리핑 인용수: 누적, 이번 달, 선정 기준 달 */
+  citations?: { total: number; month: number; selection: number; monthNo?: number; selectionMonthNo?: number };
+  influencer?: boolean;
+}
+
+/** 글 화면 자료에 인플루언서 홈 연결이 켜져 있으면 인플루언서로 본다. 2026-12 실제 화면에서 확인한 형태. */
+export function influencerFromHtml(html: string): boolean {
+  return /influencerhome\\?["'][^{}]{0,240}?enable\\?["']\s*:\s*true/.test(html);
 }
 
 function toItem(x: unknown): NaverPostItem | null {
@@ -86,6 +96,15 @@ export async function fetchNaverBlogInfo(blogId: string, days = 37, maxPages = 1
     out.todayVisitors = pickNum(r, ["dayVisitorCount", "todayVisitorCount"]);
     out.totalVisitors = pickNum(r, ["totalVisitorCount"]);
     out.totalPosts = pickNum(r, ["postCount", "totalPostCount"]);
+    if (typeof r.isNaverMateBlog === "boolean") {
+      const mi = isObj(r.mateInfo) ? r.mateInfo : undefined;
+      out.mate = { is: r.isNaverMateBlog, topic: pickStr(mi, ["topic"]), year: pickNum(mi, ["year"]), month: pickNum(mi, ["month"]) };
+    }
+    if (isObj(r.mateCitations)) {
+      const c = r.mateCitations;
+      const total = pickNum(c, ["cumulativeCount"]);
+      if (total != null) out.citations = { total, month: pickNum(c, ["currentMonthCount"]) || 0, selection: pickNum(c, ["selectionPeriodCount"]) || 0, monthNo: pickNum(c, ["currentMonth"]), selectionMonthNo: pickNum(c, ["selectionPeriodMonth"]) };
+    }
   } catch (e) { out.failed.push(`블로그 정보(${e instanceof Error ? e.message : e})`); }
 
   // 일별 방문자(최근 5일). 주소와 속성 순서가 바뀌어도 읽도록 여러 방식으로 시도한다.
@@ -139,6 +158,13 @@ export async function fetchNaverBlogInfo(blogId: string, days = 37, maxPages = 1
     const recent = out.posts.slice(0, 30);
     if (recent.length) out.avgReactions = Math.round((recent.reduce((s, p) => s + p.comments + p.likes, 0) / recent.length) * 10) / 10;
     if (!out.posts.length) out.failed.push("글 목록");
+    else {
+      // 최신 글 화면 한 장으로 인플루언서 여부를 본다. 못 읽으면 표시하지 않는다.
+      try {
+        const res = await fetch(`${M}/PostView.naver?blogId=${blogId}&logNo=${out.posts[0].logNo}`, { headers: { "User-Agent": UA, Referer: `${M}/${blogId}` }, cache: "no-store" });
+        if (res.ok) out.influencer = influencerFromHtml(await res.text());
+      } catch { /* 표시만 빠진다 */ }
+    }
   } catch (e) { out.failed.push(`글 목록(${e instanceof Error ? e.message : e})`); }
 
   if (out.totalPosts && out.totalPosts > 0) {

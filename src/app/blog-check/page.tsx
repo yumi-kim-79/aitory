@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useState } from "react";
 import Link from "next/link";
-import { Bar, btnCls, btnGhostCls, Card, Empty, Gauge, GradeBadge, inputCls, Radar, useApi, C } from "@/components/blog-check/ui";
+import { Bar, btnCls, btnGhostCls, Card, Empty, Gauge, GradeBadge, inputCls, Radar, SelectionTiming, useApi, C } from "@/components/blog-check/ui";
 import type { BlogDiagnosis, IndexScore, ManualStats } from "@/lib/blog-check/blog-score";
 import type { PostFix } from "@/lib/blog-check/fixes";
 import { ShareCard } from "@/components/blog-check/ShareCard";
@@ -19,7 +19,7 @@ interface Recent {
 }
 interface HistoryItem { id: string; blogId: string; title: string; createdAt: string; score: number; grade: string }
 interface Result {
-  blog: { blogId: string; title: string; nickname: string; topic: string; mateTopic: string; listCount: number; rssCount: number; storedCount: number };
+  blog: { blogId: string; title: string; nickname: string; topic: string; mateTopic: string; listCount: number; rssCount: number; storedCount: number; mate?: { is: boolean; topic?: string; year?: number; month?: number } | null; citations?: { total: number; month: number; selection: number; monthNo?: number; selectionMonthNo?: number } | null; influencer?: boolean | null };
   info: ManualStats;
   autoKeys: string[];
   failed: string[];
@@ -239,6 +239,15 @@ export default function BlogAnalysisPage() {
             {data.blog.mateTopic && (
               <p className="mt-3 text-sm text-[#c8d3e0]">이 블로그의 주제는 {data.blog.topic}이고, 메이트 선정 주제로는 <b className="text-[#eef4fb]">{data.blog.mateTopic}</b>에 해당합니다. <Link href="/blog-check/mate" className="font-semibold text-[#22d3ee]">{data.blog.mateTopic} 메이트 순위 보기</Link></p>
             )}
+            {(data.blog.mate || data.blog.citations || data.blog.influencer) && (
+              <div id="mate-status" className="mt-3 flex flex-wrap items-center gap-2 text-[13px] text-[#c8d3e0]">
+                {data.blog.mate?.is && <span className="rounded-md bg-[rgba(34,211,238,0.14)] px-2 py-1 font-bold text-[#22d3ee]">블로그 메이트{data.blog.mate.topic ? ` · ${data.blog.mate.topic}` : ""}{data.blog.mate.month ? ` · ${data.blog.mate.month}월 선정` : ""}</span>}
+                {data.blog.mate && !data.blog.mate.is && <span className="rounded-md bg-[#0f1620] px-2 py-1 text-[#8a99ad]">아직 블로그 메이트가 아닙니다</span>}
+                {data.blog.influencer && <span className="rounded-md bg-[rgba(167,139,250,0.16)] px-2 py-1 font-bold text-[#c4b5fd]">인플루언서</span>}
+                {data.blog.citations && <span>AI 브리핑 인용 누적 <b className="text-[#eef4fb]">{data.blog.citations.total.toLocaleString()}</b>회 · {data.blog.citations.monthNo ? `${data.blog.citations.monthNo}월` : "이번 달"} <b className="text-[#eef4fb]">{data.blog.citations.month.toLocaleString()}</b>회 · {data.blog.citations.selectionMonthNo ? `${data.blog.citations.selectionMonthNo}월(선정 기준)` : "선정 기준 달"} <b className="text-[#eef4fb]">{data.blog.citations.selection.toLocaleString()}</b>회</span>}
+              </div>
+            )}
+            <SelectionTiming className="mt-3" />
             <p className="mt-3 text-xs text-[#56657a]">공개 글 목록 {data.blog.listCount}건과 RSS {data.blog.rssCount}건을 읽었고, 쌓아 둔 글은 모두 {data.blog.storedCount}건입니다. 발행 현황은 최근 {d.stats.coverageDays}일 기준입니다.</p>
           </Card>
 
@@ -266,6 +275,44 @@ export default function BlogAnalysisPage() {
                   </div>
                 ))}
               </div>
+              {d.rhythm && d.rhythm.total > 0 && (() => {
+                const names = ["월", "화", "수", "목", "금", "토", "일"];
+                const wMax = Math.max(1, ...d.rhythm.weekdays);
+                const sMax = Math.max(1, ...d.rhythm.slots.map((x) => x.count));
+                const bestDay = names[d.rhythm.weekdays.indexOf(wMax)];
+                const quiet = names.filter((_, i) => d.rhythm!.weekdays[i] === 0);
+                const bestSlot = d.rhythm.slots.find((x) => x.count === sMax)!;
+                return (
+                  <div id="rhythm" className="mt-5 border-t border-[rgba(138,153,173,0.14)] pt-4">
+                    <p className="text-[13px] font-bold text-[#eef4fb]">발행 습관</p>
+                    <div className="mt-2 grid gap-4 sm:grid-cols-2">
+                      <div className="flex items-end gap-1.5" role="img" aria-label={`요일별 발행 건수: ${names.map((n, i) => `${n} ${d.rhythm!.weekdays[i]}건`).join(", ")}`}>
+                        {d.rhythm.weekdays.map((c, i) => (
+                          <div key={names[i]} className="flex-1 text-center">
+                            <p className="text-[11px] text-[#c8d3e0]">{c}</p>
+                            <div className="mx-auto mt-0.5 w-full rounded-t" style={{ height: `${6 + 44 * (c / wMax)}px`, background: c ? C.cyan : "#1a2333", opacity: c ? 0.35 + 0.65 * (c / wMax) : 1 }} />
+                            <p className="mt-1 text-[11px] text-[#8a99ad]">{names[i]}</p>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="space-y-1.5">
+                        {d.rhythm.slots.map((x) => (
+                          <div key={x.label} className="flex items-center gap-2 text-[11px]">
+                            <span className="w-20 flex-none text-[#8a99ad]">{x.label}</span>
+                            <span className="h-2.5 flex-1 overflow-hidden rounded bg-[#1a2333]"><span className="block h-full rounded" style={{ width: `${(x.count / sMax) * 100}%`, background: C.cyan }} /></span>
+                            <span className="w-8 flex-none text-right text-[#c8d3e0]">{x.count}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                    <p className="mt-3 text-xs leading-relaxed text-[#8a99ad]">
+                      가장 많이 올린 요일은 <b className="text-[#eef4fb]">{bestDay}요일</b>, 시간대는 <b className="text-[#eef4fb]">{bestSlot.label}</b>입니다.
+                      {quiet.length > 0 && quiet.length < 7 && <> {quiet.join("·")}요일에는 올린 글이 없습니다.</>}
+                      {" "}가장 길게 쉰 기간은 <b style={{ color: d.rhythm.maxGap >= 4 ? C.warn : "#eef4fb" }}>{d.rhythm.maxGap}일</b>입니다{d.rhythm.maxGap >= 4 ? ". 활동성 점수는 쉬는 날이 길수록 깎이니 빈 요일부터 채워 보세요." : "."}
+                    </p>
+                  </div>
+                );
+              })()}
             </Card>
             <Card title="주제별 발행 건수">
               {d.topics.map((t) => <Bar key={t.name} label={t.name} got={t.count} max={maxTopic} right={`${t.count}건`} />)}

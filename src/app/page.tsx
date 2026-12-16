@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/contexts/AuthContext";
+import { useBlogCheckAccess } from "@/components/blog-check/useBlogCheckAccess";
 
 type Category = "전체" | "문서작성" | "문서분석" | "마케팅" | "비즈니스";
 
@@ -33,8 +34,8 @@ const services = [
   { href: "/store", icon: "🛒", title: "스마트스토어 상품등록", description: "상품 정보를 입력하면 플랫폼별 등록 문구를 자동 생성합니다", available: true, category: "마케팅" as Category },
   { href: "/menu", icon: "🍽️", title: "AI 식당 메뉴판", description: "메뉴 정보를 입력하면 매력적인 메뉴판을 자동 생성합니다", available: true, category: "마케팅" as Category },
   { href: "/trend", icon: "🔥", title: "트렌드 AI 블로그", description: "실시간 트렌드 키워드로 AI 블로그 글 자동 생성", available: true, category: "마케팅" as Category },
-  // 공개 전까지 관리자에게만 보인다
-  { href: "/blog-check", icon: "📊", title: "네이버 블로그 진단", description: "블로그와 글을 발행 전후로 진단해 점수와 고칠 곳을 알려 줍니다", available: true, category: "마케팅" as Category, adminOnly: true },
+  // 관리자와 베타 사용자에게만 보인다
+  { href: "/blog-check", icon: "📊", title: "네이버 블로그 진단", description: "블로그와 글을 발행 전후로 진단해 점수와 고칠 곳을 알려 줍니다", available: true, category: "마케팅" as Category, blogCheckOnly: true },
 
   // 비즈니스
   { href: "/realestate", icon: "🏠", title: "부동산 공고문 생성", description: "조건 입력만으로 플랫폼별 공고문을 자동 생성합니다", available: true, category: "비즈니스" as Category },
@@ -50,9 +51,11 @@ export default function Home() {
 
   const { user } = useAuth();
   const isAdmin = user?.role === "admin";
+  const canBlogCheck = useBlogCheckAccess();
 
   const filtered = services.filter((svc) => {
     if ("adminOnly" in svc && svc.adminOnly && !isAdmin) return false;
+    if ("blogCheckOnly" in svc && svc.blogCheckOnly && !canBlogCheck) return false;
     const matchCategory =
       activeCategory === "전체" || svc.category === activeCategory;
     const matchSearch =
