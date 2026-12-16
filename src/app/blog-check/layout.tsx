@@ -22,7 +22,8 @@ export default function BlogCheckLayout({ children }: { children: React.ReactNod
   const api = useApi();
   // 권한은 서버에 물어본다: 관리자이거나 베타 사용자 명단에 있는 계정만 쓸 수 있다
   const [acc, setAcc] = useState<AccessInfo | null>(null);
-  const uid = user?.uid;
+  // 서버가 주는 회원 정보에는 uid 대신 id가 오므로 이메일로 로그인 여부를 본다
+  const uid = user?.email;
   useEffect(() => {
     if (!uid) return;
     let alive = true;
