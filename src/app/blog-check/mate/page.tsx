@@ -8,10 +8,10 @@ import { bookmarkletCode, parseMonthPair } from "@/lib/blog-check/ours-button";
 interface OursExtra { approx?: boolean; monthly?: { month: number; count: number } | null; basis?: { month: number; count: number } | null }
 const short = (n: number) => (n >= 1e8 ? `${+(n / 1e8).toFixed(1)}억` : n >= 1e4 ? `${+(n / 1e4).toFixed(1)}만` : n >= 1e3 ? `${+(n / 1e3).toFixed(1)}천` : String(n));
 
-interface Mate { nickname: string; blogId: string; citationsTotal: number; topic?: string }
+interface Mate { nickname: string; blogId: string; citationsTotal: number; topic?: string; image?: string; influencer?: boolean }
 const ALL = "전체";
 const median = (a: number[]) => { const s = [...a].sort((x, y) => x - y); return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : Math.round((s[s.length / 2 - 1] + s[s.length / 2]) / 2)) : 0; };
-interface MateList { id: string; month: string; topic: string; mates: Mate[]; ours?: number | null; source?: string; collectedAt?: string }
+interface MateList { id: string; month: string; topic: string; mates: Mate[]; ours?: number | null; source?: string; collectedAt?: string; prev?: { collectedAt?: string | null; ranks: Record<string, number> } | null; rawFirst?: string | null }
 
 /** 붙여넣은 표에서 닉네임, 아이디, 누적 인용수를 읽는다. 각 줄에서 가장 큰 숫자가 인용수다. */
 function parsePaste(t: string): Mate[] {
@@ -28,6 +28,20 @@ function parsePaste(t: string): Mate[] {
     out.push({ nickname: nick || id || "(이름 없음)", blogId: id, citationsTotal: c });
   });
   return out.sort((a, b) => b.citationsTotal - a.citationsTotal);
+}
+/** 끝 달을 포함해 거꾸로 n달 (YYYY-MM, 오래된 달부터) */
+const lastMonths = (end: string, n: number) => Array.from({ length: n }, (_, i) => { const d = new Date(Date.UTC(Number(end.slice(0, 4)), Number(end.slice(5)) - 1 - (n - 1 - i), 1)); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`; });
+const AVATAR_BG = ["#0e7490", "#7c3aed", "#b45309", "#be185d", "#15803d", "#1d4ed8"];
+/** 프로필 사진. 사진 주소가 없거나 못 불러오면 닉네임 첫 글자를 색 동그라미에 넣는다. */
+function Avatar({ src, name }: { src?: string; name: string }) {
+  const [bad, setBad] = useState(false);
+  const ch = [...name.trim()][0] || "?";
+  const bg = AVATAR_BG[[...name].reduce((a, c) => a + c.charCodeAt(0), 0) % AVATAR_BG.length];
+  if (src && !bad) {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={src} alt="" width={28} height={28} loading="lazy" referrerPolicy="no-referrer" onError={() => setBad(true)} className="h-7 w-7 shrink-0 rounded-full border border-[rgba(138,153,173,0.3)] object-cover" />;
+  }
+  return <span aria-hidden className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white" style={{ background: bg }}>{ch}</span>;
 }
 const thisMonth = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
 
@@ -46,6 +60,8 @@ export default function MatePage() {
   const [diag, setDiag] = useState("");
   const [oursNote, setOursNote] = useState("");
   const [help, setHelp] = useState(false);
+  const [debug, setDebug] = useState(false);
+  const [probe, setProbe] = useState("");
   const markRef = useRef<HTMLAnchorElement>(null);
   const [extra, setExtra] = useState<OursExtra>({});
   const saveOurs = async (v: string, source: "button" | "manual", more: OursExtra = {}) => {
@@ -85,6 +101,7 @@ export default function MatePage() {
         if (j.latest?.citationsTotal != null) { setOurs(String(j.latest.citationsTotal)); setOursNote(`${j.latest.date} 기록`); setExtra({ approx: j.latest.approx, monthly: j.latest.monthly, basis: j.latest.basis }); }
       }).catch(() => { /* 기록이 없어도 화면은 뜬다 */ });
     }
+    setDebug(new URLSearchParams(window.location.search).get("debug") === "1");
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -101,7 +118,14 @@ export default function MatePage() {
   const move = (d: number) => { const i = TOPICS.indexOf(topic); setTopic(TOPICS[(i + d + TOPICS.length) % TOPICS.length]); setCur(""); };
   const list = ofTopic.find((l) => l.id === cur) || ofTopic[0];
   const prev = list && ofTopic.filter((l) => l.month < list.month)[0];
-  const months = list ? [...new Set(lists.filter((l) => topic === ALL || l.topic === list.topic).map((l) => l.month))].sort() : [];
+  const months = list ? lastMonths(list.month, 6) : [];
+  const haveMonth = (mo: string) => !!list && lists.some((l) => l.month === mo && (topic === ALL || l.topic === list.topic));
+  // 등락 기준: 지난달 명단이 있으면 그것, 없으면 같은 달의 직전 수집
+  const prevRanks = useMemo<Record<string, number> | null>(() => {
+    if (prev) return Object.fromEntries([...prev.mates].sort((a, b) => b.citationsTotal - a.citationsTotal).filter((m) => m.blogId).map((m, i) => [m.blogId, i + 1]));
+    return list?.prev?.ranks && Object.keys(list.prev.ranks).length ? list.prev.ranks : null;
+  }, [prev, list]);
+  const prevLabel = prev ? `${Number(prev.month.slice(5))}월 명단 대비` : list?.prev?.collectedAt ? `${new Date(list.prev.collectedAt).toLocaleDateString("ko-KR")} 수집 대비` : "";
   const stats = useMemo(() => (list ? lists.filter((l) => l.month === list.month).map((l) => { const c = l.mates.map((m) => m.citationsTotal); return { topic: l.topic, count: c.length, top: Math.max(0, ...c), mid: median(c), cut: c.length ? Math.min(...c) : 0, first: [...l.mates].sort((a, b) => b.citationsTotal - a.citationsTotal)[0]?.nickname || "" }; }).sort((a, b) => b.mid - a.mid) : []), [list, lists]);
   const oursN = Number(ours) || 0;
   const rows = useMemo(() => {
@@ -135,13 +159,21 @@ export default function MatePage() {
       await load(ok.find((x) => x.topic === topic)?.id);
     } catch (e) { setAutoMsg(e instanceof Error ? e.message : "가져오기에 실패했습니다."); } finally { setBusy(""); }
   };
-  const change = (prevList: MateList | undefined, m: Mate, rank: number) => {
-    if (!prevList || !m.blogId) return null;
-    const sorted = [...prevList.mates].sort((a, b) => b.citationsTotal - a.citationsTotal);
-    const i = sorted.findIndex((x) => x.blogId === m.blogId);
-    if (i < 0) return <span className="text-xs font-bold text-[#22d3ee]">New</span>;
-    const diff = i + 1 - rank;
-    return diff === 0 ? <span className="text-[#56657a]">-</span> : <span className="text-xs font-bold" style={{ color: diff > 0 ? "#34d399" : "#fb7185" }}>{diff > 0 ? "▲" : "▼"}{Math.abs(diff)}</span>;
+  const change = (m: Mate, rank: number) => {
+    if (!prevRanks || !m.blogId) return <span className="text-[#56657a]">·</span>;
+    const was = prevRanks[m.blogId];
+    if (!was) return <span className="rounded bg-[rgba(34,211,238,0.14)] px-1.5 py-0.5 text-[11px] font-bold text-[#22d3ee]">NEW</span>;
+    const diff = was - rank;
+    return diff === 0 ? <span className="text-[#56657a]">–</span> : <span className="text-xs font-bold" style={{ color: diff > 0 ? "#34d399" : "#fb7185" }} title={`이전 ${was}위`}>{diff > 0 ? "▲" : "▼"} {Math.abs(diff)}</span>;
+  };
+  const runProbe = async () => {
+    setProbe("시험 중…");
+    try {
+      const d = new Date(); d.setMonth(d.getMonth() - 1);
+      const last = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      const j = await (await api("/api/blog-check/mates/collect", { body: { month: last, topic: topic === ALL ? "IT/테크" : topic, probe: true } })).json();
+      setProbe(JSON.stringify(j, null, 1));
+    } catch (e) { setProbe(e instanceof Error ? e.message : "실패"); }
   };
 
   return (
@@ -199,6 +231,12 @@ export default function MatePage() {
         </div>
       )}
 
+      {debug && (
+        <div className="mt-3">
+          <button type="button" className={btnGhostCls} onClick={runProbe}>지난 달 명단 주소 시험</button>
+          <pre id="mate-debug" className="mt-2 max-h-96 overflow-auto whitespace-pre-wrap break-all rounded-xl bg-[#0f1620] p-4 text-xs text-[#c8d3e0]">{JSON.stringify({ rawFirst: list?.rawFirst ?? null, prevAt: list?.prev?.collectedAt ?? null }, null, 1)}{"\n"}{probe}</pre>
+        </div>
+      )}
       {open && (
         <Card className="mt-5" title="명단 붙여넣기 가져오기">
           <div className="grid gap-3 sm:grid-cols-2">
@@ -237,20 +275,25 @@ export default function MatePage() {
                   <p className="mt-3 text-xs text-[#56657a]">{list.month} 명단 기준입니다. 우리 블로그 인용수를 넣어 두면, 가장 낮은 인용수보다 우리가 높은 주제가 초록색으로 표시됩니다. 주제 이름을 누르면 그 주제 순위로 갑니다.</p>
                 </div>
               ) : (<>
-              <div className="overflow-x-auto"><table className="w-full min-w-[560px] text-sm">
+              <div className="overflow-x-auto"><table className="w-full min-w-[720px] text-sm">
                 <thead><tr className="border-b border-[rgba(138,153,173,0.18)] text-left text-xs text-[#8a99ad]"><th className="py-2 font-medium">순위</th><th className="px-2 font-medium">등락</th><th className="px-2 font-medium">닉네임</th><th className="px-2 font-medium">아이디</th>{topic === ALL && <th className="px-2 font-medium">주제</th>}<th className="px-2 text-right font-medium">누적 인용수</th><th className="px-2 font-medium">선정 월</th></tr></thead>
                 <tbody>{(topic === ALL ? rows.filter((m, i) => i < 200 || m.us) : rows).map((m) => (
                   <tr key={m.us ? "us" : m.blogId + m.nickname} className={`border-b border-[rgba(138,153,173,0.1)] ${m.us ? "bg-[rgba(34,211,238,0.12)] font-bold" : ""}`}>
                     <td className="py-2.5 text-[#eef4fb]">{m.rank}</td>
-                    <td className="px-2">{m.us ? "" : change(prev, m, m.rank)}</td>
-                    <td className="px-2 text-[#eef4fb]">{m.nickname}</td>
+                    <td className="px-2">{m.us ? "" : change(m, m.rank)}</td>
+                    <td className="px-2 text-[#eef4fb]"><span className="flex items-center gap-2.5">{!m.us && <Avatar src={m.image} name={m.nickname} />}<span>{m.nickname}</span>{m.influencer && <span title="네이버 인플루언서" className="rounded-full border border-[#a78bfa] px-1.5 text-[10px] font-bold leading-4 text-[#a78bfa]">인플루언서</span>}</span></td>
                     <td className="px-2 text-[#8a99ad]">{m.blogId && <a href={`https://blog.naver.com/${m.blogId}`} target="_blank" rel="noopener noreferrer" className="hover:text-[#22d3ee]">{m.blogId}</a>}</td>
                     {topic === ALL && <td className="px-2 text-[#8a99ad]">{m.topic || ""}</td>}
                     <td className="px-2 text-right tabular-nums text-[#eef4fb]">{m.citationsTotal.toLocaleString()}</td>
-                    <td className="px-2">{!m.us && <span className="flex flex-wrap gap-1">{months.map((mo) => { const on = lists.some((l) => l.month === mo && (topic === ALL || l.topic === list.topic) && l.mates.some((x) => x.blogId && x.blogId === m.blogId)); return <span key={mo} className={`rounded px-1.5 text-[11px] font-bold ${on ? "bg-[#22d3ee] text-[#04141a]" : "bg-[#1a2333] text-[#56657a]"}`}>{Number(mo.slice(5))}</span>; })}</span>}</td>
+                    <td className="px-2">{!m.us && <span className="flex gap-1">{months.map((mo) => {
+                      const have = haveMonth(mo);
+                      const on = have && lists.some((l) => l.month === mo && (topic === ALL || l.topic === list.topic) && l.mates.some((x) => x.blogId && x.blogId === m.blogId));
+                      return <span key={mo} title={`${mo} ${!have ? "명단 자료 없음" : on ? "선정" : "선정 안 됨"}`} className={`inline-flex h-5 w-6 items-center justify-center rounded text-[11px] font-bold ${on ? "bg-[#22d3ee] text-[#04141a]" : have ? "bg-[#1a2333] text-[#56657a]" : "border border-dashed border-[rgba(138,153,173,0.28)] text-[#3d4a5c]"}`}>{Number(mo.slice(5))}</span>;
+                    })}</span>}</td>
                   </tr>
                 ))}</tbody></table></div>
               <p className="mt-3 text-xs text-[#56657a]">{topic === ALL ? `${list.mates.length}명 중 위에서 200명 표시 중.` : `${list.mates.length}명 표시 중.`}{list.collectedAt ? ` ${list.source === "auto" ? "자동 수집" : "붙여넣기"} ${new Date(list.collectedAt).toLocaleDateString("ko-KR")}.` : ""} 선정은 두 달 전 인용수 기준이라 실제 결과와 다를 수 있습니다.</p>
+              <p className="mt-1 text-xs text-[#56657a]">등락은 {prevLabel || "비교할 이전 명단이 생기면 표시됩니다 (다음 수집부터)"}{prevLabel ? " 순위 변화입니다" : ""}. 선정 월의 점선 칸은 아직 명단을 모으지 못한 달입니다.</p>
               </>)}
             </Card>
           </>

@@ -16,7 +16,15 @@ export async function collectAndSaveMates(month: string, topics: string[]): Prom
       const id = `${month}_${t.replace(/[\/\s]+/g, "-")}`;
       const ref = adminDb.collection("blogcheck_mates").doc(id);
       const old = (await ref.get()).data();
-      await ref.set({ month, topic: t, mates: r.mates.slice(0, 500), ours: old?.ours ?? null, source: "auto", topicId: r.topicId, topicNameSeen: r.topicNameSeen ?? null, collectedAt: new Date().toISOString() });
+      // 같은 달 안에서 다시 가져오면, 직전 수집의 순위를 남겨 등락을 보여 준다 (같은 날 다시 누르면 그 전 기록을 유지)
+      const day = (iso?: string) => (iso ? new Date(new Date(iso).getTime() + 9 * 3600 * 1000).toISOString().slice(0, 10) : "");
+      const nowIso = new Date().toISOString();
+      let prev = old?.prev ?? null;
+      if (Array.isArray(old?.mates) && old.mates.length && day(old.collectedAt) !== day(nowIso)) {
+        const sorted = [...(old.mates as { blogId: string; citationsTotal: number }[])].sort((a, b) => b.citationsTotal - a.citationsTotal);
+        prev = { collectedAt: old.collectedAt ?? null, ranks: Object.fromEntries(sorted.filter((m) => m.blogId).map((m, i) => [m.blogId, i + 1])) };
+      }
+      await ref.set({ month, topic: t, mates: r.mates.slice(0, 500), ours: old?.ours ?? null, prev, source: "auto", topicId: r.topicId, topicNameSeen: r.topicNameSeen ?? null, rawFirst: r.rawFirst ?? null, collectedAt: nowIso });
       results.push({ topic: t, ok: true, id, count: r.mates.length, topicNameSeen: r.topicNameSeen ?? null });
     } else {
       results.push({ topic: t, ok: false, reason: r.reason, count: r.mates.length, debug: r.debug });

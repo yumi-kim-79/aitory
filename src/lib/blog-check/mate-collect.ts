@@ -23,7 +23,7 @@ const ENDPOINTS = [
   (id: string, n: number) => `contributors?topicIds=${id}&count=${n}`,
 ];
 
-export interface CollectedMate { nickname: string; blogId: string; citationsTotal: number }
+export interface CollectedMate { nickname: string; blogId: string; citationsTotal: number; image?: string; influencer?: boolean }
 export interface CollectResult {
   topic: string;
   topicId: string;
@@ -34,6 +34,8 @@ export interface CollectResult {
   reason?: string;
   /** 실패했을 때 원인을 찾기 위한 기록. 공개 자료의 앞부분만 담는다. */
   debug: { tried: string[]; url?: string; itemKeys?: string[]; sample?: string };
+  /** 첫 항목 원본(공개 자료). 어떤 값이 더 들어 있는지 확인하는 데 쓴다. */
+  rawFirst?: string;
 }
 
 /** 화면에서 IT/테크가 TOPIC_018이었고 우리 목록에서도 18번째라, 번호는 목록 순서라고 짐작한다. */
@@ -68,6 +70,22 @@ function nickOf(o: Obj): string {
   for (const k of NICK_KEYS) { const v = o[k]; if (typeof v === "string" && v.trim()) return v.trim(); }
   for (const v of Object.values(o)) { if (isObj(v)) { const n = nickOf(v); if (n) return n; } }
   return "";
+}
+/** 프로필 사진 주소. 이름에 image·photo·thumb 등이 들어간 값 가운데 네이버 이미지 주소만 받는다. */
+function imageOf(o: Obj, depth = 0): string {
+  for (const [k, v] of Object.entries(o)) {
+    if (typeof v === "string" && /image|img|photo|thumb|profile.*url/i.test(k) && /^https:\/\/[a-z0-9.-]+\.(?:pstatic\.net|naver\.net|naver\.com)\//i.test(v)) return v.slice(0, 300);
+  }
+  if (depth < 2) for (const v of Object.values(o)) { if (isObj(v)) { const s = imageOf(v, depth + 1); if (s) return s; } }
+  return "";
+}
+/** 인플루언서 표시. 이름에 influencer가 들어간 값이 참이면 표시한다. 응답에 없으면 항상 거짓. */
+function influencerOf(o: Obj, depth = 0): boolean {
+  for (const [k, v] of Object.entries(o)) {
+    if (/influencer/i.test(k)) { if (v === true || v === "Y" || v === "true" || (typeof v === "string" && v.length > 1 && v !== "false" && v !== "N") || (isObj(v) && Object.keys(v).length > 0)) return true; }
+    else if (isObj(v) && depth < 2 && influencerOf(v, depth + 1)) return true;
+  }
+  return false;
 }
 /** 응답 어디에 있든 블로그 아이디를 가진 항목 묶음을 찾아 가장 긴 것을 고른다. */
 function findItems(root: unknown): Obj[] {
@@ -128,7 +146,8 @@ export async function collectMates(topic: string): Promise<CollectResult> {
         goodPrefix = p;
         const mates = items.map((o) => {
           const prof = isObj(o.profile) ? o.profile : o;
-          return { blogId: idOf(o), nickname: nickOf(prof) || nickOf(o) || idOf(o), citationsTotal: citeOf(o) ?? 0 };
+          const image = imageOf(prof) || imageOf(o);
+          return { blogId: idOf(o), nickname: nickOf(prof) || nickOf(o) || idOf(o), citationsTotal: citeOf(o) ?? 0, ...(image ? { image } : {}), ...(influencerOf(o) ? { influencer: true } : {}) };
         });
         const seen = new Set<string>();
         const uniq = mates.filter((m) => m.blogId && !seen.has(m.blogId) && seen.add(m.blogId));
@@ -138,6 +157,7 @@ export async function collectMates(topic: string): Promise<CollectResult> {
           out.debug.url = url;
           out.debug.itemKeys = Object.keys(items[0]).slice(0, 40);
           out.debug.sample = r.text.slice(0, 1200);
+          out.rawFirst = JSON.stringify(items[0]).slice(0, 1800);
         }
         if (n === 100 && uniq.length > 16) break;
       }
@@ -163,4 +183,41 @@ export async function collectMates(topic: string): Promise<CollectResult> {
   if (out.mates.every((m) => !m.citationsTotal)) { out.reason = "명단은 읽었지만 인용수 항목을 찾지 못했습니다."; return out; }
   out.ok = true;
   return out;
+}
+
+export interface ProbeRow { url: string; status: number | string; count: number; firstIds: string[]; sameAsNow?: boolean; sample: string }
+/**
+ * 지난 달 명단을 주는 주소가 있는지 시험한다. 아무것도 저장하지 않고 결과만 돌려준다.
+ * 지금 명단과 똑같은 답이 오면 그 주소는 달 지정을 무시하는 것이다.
+ */
+export async function probePastMates(topic: string, month: string): Promise<ProbeRow[]> {
+  const id = mateTopicId(topic);
+  const base = BLOG_BASES[0];
+  const ym = month.replace("-", "");
+  const now = `${base}/topic-contributors?topicIds=${id}&countPerTopic=100`;
+  const urls = [
+    now,
+    `${now}&yearMonth=${ym}`,
+    `${now}&yearMonth=${month}`,
+    `${now}&month=${ym}`,
+    `${now}&targetMonth=${ym}`,
+    `${now}&releaseYearMonth=${ym}`,
+    `${base}/release-status?yearMonth=${ym}`,
+    `${base}/release-status?yearMonth=${month}`,
+    `${base}/contributors?topicIds=${id}&count=100&yearMonth=${ym}`,
+    `${base}/special-reward-contributors?topicIds=${id}&countPerTopic=20`,
+  ];
+  const rows: ProbeRow[] = [];
+  let nowIds = "";
+  for (const url of urls) {
+    try {
+      const r = await get(url);
+      const ids = r.json === undefined ? [] : findItems(r.json).map(idOf).filter(Boolean);
+      const key = ids.join(",");
+      if (url === now) nowIds = key;
+      rows.push({ url, status: r.status, count: ids.length, firstIds: ids.slice(0, 4), ...(url === now ? {} : { sameAsNow: !!key && key === nowIds }), sample: r.text.slice(0, url === now ? 0 : 400) });
+    } catch (e) { rows.push({ url, status: e instanceof Error ? e.message : "연결 실패", count: 0, firstIds: [], sample: "" }); }
+    await new Promise((res) => setTimeout(res, 200));
+  }
+  return rows;
 }
