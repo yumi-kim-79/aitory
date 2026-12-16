@@ -69,6 +69,9 @@ export default function Header() {
                   <Link href="/mypage" onClick={() => setOpen(false)} className="block px-4 py-2 text-sm text-[#eef4fb] hover:bg-[#1a2333]">마이페이지</Link>
                   <Link href="/pricing" onClick={() => setOpen(false)} className="block px-4 py-2 text-sm text-[#eef4fb] hover:bg-[#1a2333]">요금제</Link>
                   {user.role === "admin" && (
+                    <Link href="/blog-check" onClick={() => setOpen(false)} className="block px-4 py-2 text-sm text-[#67e8f9] hover:bg-[#1a2333]">블로그 진단</Link>
+                  )}
+                  {user.role === "admin" && (
                     <Link href="/admin/coupons" onClick={() => setOpen(false)} className="block px-4 py-2 text-sm text-[#67e8f9] hover:bg-[#1a2333]">이용권 코드 발급</Link>
                   )}
                   <button onClick={handleSignOut} className="w-full text-left px-4 py-2 text-sm text-red-400 hover:bg-red-500/10">로그아웃</button>
