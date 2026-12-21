@@ -99,24 +99,24 @@ html[data-pf-in] .pf-wait-skel { display: block; }
 html[data-pf-in] .pf-wait-intro { display: none; }
 
 /* ---------- 포스트핏 시작 화면(components/blog-check/Splash.tsx) ----------
-   0.1초~2.4초: 글 쓰는 장면 영상 셋이 가운데에서 커지며 지나감 → 2.2초: 로고가 자리 잡고 그려짐 → 3.4초: 사라짐 */
+   0.1초~5초: 글 쓰는 장면 영상 셋이 가운데에서 천천히 커지며 지나감 → 4.7초: 로고가 천천히 자리 잡고 그려짐(효과음) → 7.8초: 사라짐 */
 .pf-splash {
   position: fixed; inset: 0; z-index: 100; overflow: hidden; cursor: pointer;
   display: flex; align-items: center; justify-content: center;
   background: var(--bg);
-  animation: pf-splash-out 0.45s ease 3.4s forwards;
+  animation: pf-splash-out 0.5s ease 7.8s forwards;
 }
 html[data-pf-splash="off"] .pf-splash:not(.pf-splash-replay) { display: none; }
 .pf-splash.pf-splash-skip { animation: pf-splash-out 0.25s ease forwards; }
 .pf-splash-glow {
   position: absolute; width: 640px; height: 640px; max-width: 110vw; border-radius: 50%;
   background: radial-gradient(circle, rgba(34, 211, 238, 0.2), transparent 65%);
-  opacity: 0; animation: pf-splash-glow 0.9s ease-out 2.1s forwards;
+  opacity: 0; animation: pf-splash-glow 1.6s ease-out 4.5s forwards;
 }
 .pf-splash-card {
   position: absolute; width: min(820px, 92vw); aspect-ratio: 16 / 9; border-radius: 22px; overflow: hidden; background: #0f1620;
   opacity: 0; will-change: transform, opacity;
-  animation: pf-splash-fly 0.95s cubic-bezier(0.35, 0.05, 0.4, 1) both;
+  animation: pf-splash-fly 2s cubic-bezier(0.3, 0.1, 0.5, 1) both;
 }
 .pf-splash-card video { display: block; width: 100%; height: 100%; object-fit: cover; }
 .pf-splash-card span {
@@ -126,22 +126,22 @@ html[data-pf-splash="off"] .pf-splash:not(.pf-splash-replay) { display: none; }
 }
 .pf-splash-card span b { width: 10px; height: 10px; border-radius: 50%; }
 .pf-splash-brand { position: relative; display: flex; flex-direction: column; align-items: center; padding: 0 20px; text-align: center; }
-.pf-splash-mark { opacity: 0; animation: pf-splash-pop 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.3) 2.2s forwards; }
-.pf-splash-doc { stroke-dasharray: 100; stroke-dashoffset: 100; animation: pf-splash-draw 0.4s ease-out 2.4s forwards; }
-.pf-splash-check { stroke-dasharray: 100; stroke-dashoffset: 100; animation: pf-splash-draw 0.3s ease-out 2.7s forwards; }
+.pf-splash-mark { opacity: 0; animation: pf-splash-pop 1.1s cubic-bezier(0.2, 0.8, 0.3, 1) 4.7s forwards; }
+.pf-splash-doc { stroke-dasharray: 100; stroke-dashoffset: 100; animation: pf-splash-draw 0.9s ease-out 5.2s forwards; }
+.pf-splash-check { stroke-dasharray: 100; stroke-dashoffset: 100; animation: pf-splash-draw 0.6s ease-out 6s forwards; }
 .pf-splash-name {
   margin-top: 20px; font-family: var(--font-display); font-size: 32px; font-weight: 900; letter-spacing: -0.03em; color: var(--ink);
-  animation: pf-rise 0.4s ease-out 2.5s both;
+  animation: pf-rise 0.8s ease-out 5.5s both;
 }
-.pf-splash-tag { margin-top: 8px; font-size: 14px; color: var(--ink-dim); animation: pf-rise 0.4s ease-out 2.65s both; }
+.pf-splash-tag { margin-top: 8px; font-size: 14px; color: var(--ink-dim); animation: pf-rise 0.8s ease-out 6s both; }
 .pf-splash-skipbtn {
   position: absolute; right: 20px; bottom: 20px; min-height: 40px; padding: 0 16px; border-radius: 999px;
   border: 1px solid var(--line-2); background: rgba(19, 27, 40, 0.7); color: var(--ink-dim); font-size: 13px; font-weight: 600;
 }
 .pf-splash-skipbtn:hover { color: var(--ink); border-color: var(--cyan); }
 @keyframes pf-splash-out { to { opacity: 0; visibility: hidden; pointer-events: none; } }
-@keyframes pf-splash-fly { 0% { opacity: 0; transform: scale(0.45); } 22% { opacity: 1; } 76% { opacity: 1; } 100% { opacity: 0; transform: scale(1.4); } }
-@keyframes pf-splash-pop { from { opacity: 0; transform: scale(0.6); } to { opacity: 1; transform: scale(1); } }
+@keyframes pf-splash-fly { 0% { opacity: 0; transform: scale(0.6); } 18% { opacity: 1; } 82% { opacity: 1; } 100% { opacity: 0; transform: scale(1.25); } }
+@keyframes pf-splash-pop { from { opacity: 0; transform: scale(0.5); } to { opacity: 1; transform: scale(1); } }
 @keyframes pf-splash-draw { to { stroke-dashoffset: 0; } }
 @keyframes pf-splash-glow { from { opacity: 0; transform: scale(0.6); } to { opacity: 1; transform: scale(1); } }
 @keyframes pf-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
