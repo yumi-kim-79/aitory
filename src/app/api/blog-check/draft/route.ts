@@ -5,7 +5,7 @@ import { DraftInput, Finding, runRules, summarize } from "@/lib/blog-check/rules
 import { AiResult, buildAnswerItemsPrompt, buildScoringPrompt, parseJsonLoose, SCORING_MODEL, SCORING_SYSTEM } from "@/lib/blog-check/prompt";
 import { bumpClaudeUsage, naverSearch, naverSearchReady } from "@/lib/blog-check/naver";
 import { AxisKey, RUBRIC_VERSION } from "@/lib/blog-check/rubric";
-import { fetchNaverPost, parsePostUrl } from "@/lib/blog-check/naver-blog";
+import { fetchNaverPost, resolvePostUrl } from "@/lib/blog-check/naver-blog";
 
 export const maxDuration = 120;
 
@@ -33,8 +33,9 @@ export async function POST(request: Request) {
   // 발행 후 진단은 글 주소만 있어도 된다: 본문과 사진 수를 직접 읽어 온다
   let fetchedBody = "";
   if (!body.body?.trim() && body.url) {
-    const ref = parsePostUrl(body.url);
-    if (!ref) return Response.json({ error: "글 주소를 확인하세요. 예: blog.naver.com/아이디/글번호" }, { status: 400 });
+    const ref = await resolvePostUrl(body.url);
+    if (!ref) return Response.json({ error: "글 하나의 주소를 넣어 주세요. 예: blog.naver.com/아이디/글번호 (블로그 첫 화면 주소로는 진단할 수 없습니다)" }, { status: 400 });
+    body.url = `https://blog.naver.com/${ref.blogId}/${ref.logNo}`;
     try {
       const post = await fetchNaverPost(ref.blogId, ref.logNo);
       fetchedBody = post.text;
@@ -46,7 +47,7 @@ export async function POST(request: Request) {
       return Response.json({ error: e instanceof Error ? e.message : String(e) }, { status: 502 });
     }
   }
-  if (!body.title?.trim() || !body.body?.trim()) return Response.json({ error: "제목과 본문을 넣어 주세요. 발행 후 진단은 글 주소만 넣어도 됩니다." }, { status: 400 });
+  if (!body.title?.trim() || !body.body?.trim()) return Response.json({ error: "제목과 본문을 넣어 주세요. 이미 올린 글은 글 주소만 넣어도 됩니다." }, { status: 400 });
   const input: DraftInput = { title: body.title.trim(), body: body.body, keyword: body.keyword?.trim(), stage: body.stage === "post" ? "post" : "pre", kind: body.kind, photosManual: body.photosManual ?? null };
 
   if (body.useAi !== false) {

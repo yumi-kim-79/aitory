@@ -233,7 +233,7 @@ export default function BlogAnalysisPage() {
             {(data.failed.length > 0 || data.autoNotes.length > 0) && (
               <p className="mt-3 rounded-xl bg-[rgba(251,191,36,0.12)] px-4 py-2.5 text-xs text-[#fbbf24]">
                 {data.failed.length > 0 && <>자동으로 읽지 못한 항목: {data.failed.join(", ")}. 값 직접 고치기에서 넣을 수 있습니다. </>}
-                {data.autoNotes.length > 0 && <>글 본문 자동 채점 중단: {data.autoNotes[0]}</>}
+                {data.autoNotes.length > 0 && <>본문을 읽지 못한 글이 있습니다: {data.autoNotes[0]}</>}
               </p>
             )}
             {data.blog.mateTopic && (
