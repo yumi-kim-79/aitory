@@ -61,7 +61,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
     rows: [
       quota("ai", "문장마다 깎인 이유와 고친 예시, 제목 대안"),
       quota("rewrite", "진단 결과를 반영해 글 전체를 다시 써서 내려받기"),
-      quota("compose", "검색어와 내 경험 메모로 초안 만들기"),
+      quota("compose", "추천 검색어만으로, 또는 내 경험 메모를 더해 초안 만들기"),
       quota("image", "초안·완성본의 이미지 자리에 넣을 정사각형 이미지를 AI로 만들기"),
     ],
   },
