@@ -28,6 +28,9 @@ export async function POST(request: Request) {
   } catch (e) {
     await giveBackQuota(auth, "image");
     console.error("[blog-check/image] 에러:", e instanceof Error ? e.message : e);
-    return Response.json({ error: e instanceof Error ? e.message : "이미지를 만들지 못했습니다." }, { status: 500 });
+    // 관리자에게는 서버에 들어 있는 키의 지문을 함께 보여 준다(넣으려던 키와 같은지 견주는 용도, 키 자체는 아님).
+    const fp = keyFingerprint();
+    const who = auth.admin ? ` [관리자 확인용: 키 길이 ${fp.length}, 지문 ${fp.fingerprint}, 모델 ${fp.model}]` : "";
+    return Response.json({ error: (e instanceof Error ? e.message : "이미지를 만들지 못했습니다.") + who }, { status: 500 });
   }
 }
