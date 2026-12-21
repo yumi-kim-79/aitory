@@ -10,9 +10,13 @@ const MENU = [
   { href: "/blog-check", label: "블로그 분석" },
   { href: "/blog-check/keyword", label: "키워드 분석" },
   { href: "/blog-check/trend", label: "트렌드 분석" },
-  { href: "/blog-check/mate", label: "메이트 분석" },
+  { href: "/blog-check/write", label: "글쓰기 준비" },
   { href: "/blog-check/draft", label: "글 진단" },
+  { href: "/blog-check/posts", label: "내 글 관리" },
+  { href: "/blog-check/mate", label: "메이트 분석" },
+  { href: "/blog-check/ready", label: "메이트 준비도" },
   { href: "/blog-check/citation", label: "인용 추적" },
+  { href: "/blog-check/report", label: "주간 리포트" },
   { href: "/blog-check/guide", label: "가이드" },
 ];
 
@@ -51,7 +55,7 @@ export default function BlogCheckLayout({ children }: { children: React.ReactNod
     <div className="mx-auto w-full max-w-6xl px-4 pb-20">
       <nav className="-mx-4 flex gap-1 overflow-x-auto border-b border-[rgba(138,153,173,0.14)] px-4" aria-label="블로그 진단 메뉴">
         {[...MENU, ...(acc?.admin ? [{ href: "/blog-check/beta", label: "베타 사용자" }] : [])].map((m) => {
-          const on = m.href === "/blog-check" ? pathname === m.href : pathname.startsWith(m.href);
+          const on = m.href === "/blog-check" ? pathname === m.href : pathname === m.href || pathname.startsWith(m.href + "/");
           return (
             <Link key={m.href} href={m.href} aria-current={on ? "page" : undefined}
               className={`flex-none border-b-2 px-4 py-3.5 text-[15px] font-semibold transition-colors ${on ? "border-[#22d3ee] text-[#22d3ee]" : "border-transparent text-[#8a99ad] hover:text-[#eef4fb]"}`}>

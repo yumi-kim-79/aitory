@@ -345,3 +345,41 @@ export async function fetchRawSample(blogId: string): Promise<{ item: string; it
   } catch (e) { out.note = e instanceof Error ? e.message : String(e); }
   return out;
 }
+
+/** 글 목록만 가볍게 읽는다(최신순). days일 전 글이 나오거나 maxPages에 닿으면 멈춘다. 캘린더·준비도처럼 발행일만 필요한 곳에서 쓴다. */
+export async function fetchPostList(blogId: string, days = 30, maxPages = 4): Promise<NaverPostItem[]> {
+  const out: NaverPostItem[] = [];
+  const since = Date.now() - days * 86400000;
+  for (let page = 1; page <= maxPages; page++) {
+    const items = await postPage(blogId, page);
+    out.push(...items);
+    const oldest = items.length ? Date.parse(items[items.length - 1].publishedAt) : NaN;
+    if (items.length < 30 || (isFinite(oldest) && oldest < since)) break;
+    await sleep(120);
+  }
+  return out;
+}
+
+export interface NaverBlogBasics { nickname?: string; blogName?: string; topic?: string; neighbors?: number; totalPosts?: number; mate?: NaverBlogInfo["mate"]; citations?: NaverBlogInfo["citations"] }
+
+/** 블로그 정보 한 장만 읽는다: 이웃 수, 글 수, 주제, 메이트 여부와 인용수(메이트만 공개된다). */
+export async function fetchBlogBasics(blogId: string): Promise<NaverBlogBasics> {
+  const r = await getJson(`/api/blogs/${blogId}`, blogId);
+  const out: NaverBlogBasics = {
+    nickname: pickStr(r, ["nickName", "nickname"]),
+    blogName: pickStr(r, ["blogName", "displayNickName"]),
+    topic: pickStr(r, ["blogDirectoryName", "directoryName"]),
+    neighbors: pickNum(r, ["subscriberCount", "buddyCount", "neighborCount"]),
+    totalPosts: pickNum(r, ["postCount", "totalPostCount"]),
+  };
+  if (typeof r.isNaverMateBlog === "boolean") {
+    const mi = isObj(r.mateInfo) ? r.mateInfo : undefined;
+    out.mate = { is: r.isNaverMateBlog, topic: pickStr(mi, ["topic"]), year: pickNum(mi, ["year"]), month: pickNum(mi, ["month"]) };
+  }
+  if (isObj(r.mateCitations)) {
+    const c = r.mateCitations;
+    const total = pickNum(c, ["cumulativeCount"]);
+    if (total != null) out.citations = { total, month: pickNum(c, ["currentMonthCount"]) || 0, selection: pickNum(c, ["selectionPeriodCount"]) || 0, monthNo: pickNum(c, ["currentMonth"]), selectionMonthNo: pickNum(c, ["selectionPeriodMonth"]) };
+  }
+  return out;
+}
