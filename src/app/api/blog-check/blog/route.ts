@@ -1,6 +1,7 @@
 import { adminDb } from "@/lib/firebase-admin";
 import { owns, requireAccess, scopedDocs, takeQuota } from "@/lib/blog-check/guard";
-import { parseBlogId } from "@/lib/blog-check/rss";
+import { detectBlog } from "@/lib/blog-check/platforms";
+import { analyzeWebBlog } from "@/lib/blog-check/analyze-web";
 import { analyzeBlog } from "@/lib/blog-check/analyze";
 import { fetchRawSample } from "@/lib/blog-check/naver-blog";
 import type { ManualStats } from "@/lib/blog-check/blog-score";
@@ -32,11 +33,13 @@ export async function POST(request: Request) {
   if (auth instanceof Response) return auth;
   try {
     const body = (await request.json()) as { blog?: string; manual?: ManualStats; debug?: boolean };
-    const blogId = parseBlogId(body.blog || "");
-    if (!blogId) return Response.json({ error: "블로그 아이디 또는 주소를 확인하세요." }, { status: 400 });
+    const ref = detectBlog(body.blog || "");
+    if (!ref) return Response.json({ error: "블로그 아이디 또는 주소를 확인하세요. 예: blog.naver.com/아이디, 이름.tistory.com" }, { status: 400 });
+    const blogId = ref.storeId;
     const over = await takeQuota(auth, "blog");
     if (over) return over;
-    const result = await analyzeBlog(blogId, body.manual, auth);
+    // 네이버는 지금까지의 전용 분석, 그 밖의 플랫폼은 공개 RSS로 분석한다
+    const result = ref.platform === "naver" ? await analyzeBlog(blogId, body.manual, auth) : await analyzeWebBlog(ref, body.manual, auth);
     // 분석 결과를 기록으로 남겨, 다시 분석하지 않고도 언제든 열어 볼 수 있게 한다
     const createdAt = new Date().toISOString();
     let analysisId: string | null = null;
@@ -45,7 +48,7 @@ export async function POST(request: Request) {
       await ref.set({ uid: auth.sid, blogId, title: result.blog.title, createdAt, score: result.diagnosis.overall.score, grade: result.diagnosis.overall.grade, data: JSON.stringify(result) });
       analysisId = ref.id;
     } catch (e) { console.error("[blog-check/blog] 분석 기록 저장 실패:", e instanceof Error ? e.message : e); }
-    return Response.json({ ...result, analysisId, analyzedAt: createdAt, ...(body.debug && auth.admin ? { debug: await fetchRawSample(blogId) } : {}) });
+    return Response.json({ ...result, analysisId, analyzedAt: createdAt, ...(body.debug && auth.admin && ref.platform === "naver" ? { debug: await fetchRawSample(blogId) } : {}) });
   } catch (error) {
     console.error("[blog-check/blog] 에러:", error instanceof Error ? error.message : error);
     return fail(error);

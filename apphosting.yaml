@@ -21,3 +21,5 @@ env:
     value: 528-73-00609
   - variable: NEXT_PUBLIC_BIZ_MAIL_ORDER_NO
     value: 제 2026-인천서구-2186 호
+  - variable: NEXT_PUBLIC_BIZ_ADDRESS
+    value: 인천광역시 검단구 완정로34번길 20, 114동 1502호(마전동, 동아아파트)

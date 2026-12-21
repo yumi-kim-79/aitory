@@ -118,7 +118,7 @@ export default function PostsPage() {
     <div>
       <PageHead title="내 글 관리" desc="꾸준히 쓰고 있는지, 올린 글이 검색에 잡혔는지, 예전 글 중 무엇을 손보면 좋은지 한곳에서 봅니다." />
       <form className={`mt-5 grid ${panelCls} gap-2 sm:grid-cols-[minmax(0,1fr)_auto]`} onSubmit={(e) => { e.preventDefault(); load(my.blog); }}>
-        <input id="posts-blog" className={inputCls} value={my.blog} onChange={(e) => my.setBlog(e.target.value)} placeholder="내 블로그 아이디 또는 주소" aria-label="내 블로그 아이디 또는 주소" />
+        <input id="posts-blog" className={inputCls} value={my.blog} onChange={(e) => my.setBlog(e.target.value)} placeholder="내 블로그 아이디 또는 주소 (네이버, 티스토리, 워드프레스)" aria-label="내 블로그 아이디 또는 주소" />
         <button id="posts-run" className={btnCls} disabled={!!busy || !my.blog.trim()}>{busy === "load" ? "불러오는 중" : "불러오기"}</button>
       </form>
       {error && <p className={errBox}>{error}</p>}
@@ -128,7 +128,7 @@ export default function PostsPage() {
           <label className="flex items-center gap-2 text-xs text-[#8a99ad]">주간 목표
             <select id="posts-goal" className="rounded-lg border border-[rgba(138,153,173,0.24)] bg-[#0f1620] px-2 py-1 text-sm text-[#eef4fb]" value={s.goal} onChange={(e) => setGoal(Number(e.target.value))}>{[1, 2, 3, 4, 5, 7].map((n) => <option key={n} value={n}>{n}편</option>)}</select>
           </label>)}>
-          {!s ? <Empty>블로그 아이디를 넣고 불러오면 최근 17주 발행 기록이 나옵니다.</Empty> : (
+          {!s ? <Empty>블로그 아이디나 주소를 넣고 불러오면 최근 17주 발행 기록이 나옵니다.</Empty> : (
             <>
               <p id="posts-alert" className="rounded-xl px-4 py-3 text-sm font-semibold" style={{ color: alertColor[s.alert.level], background: `${alertColor[s.alert.level]}1f` }}>{s.alert.text}</p>
               <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -208,7 +208,7 @@ export default function PostsPage() {
                 ))}</ul>
               )}
               {!!view.old.locked && <p className="mt-3 rounded-xl border border-[rgba(34,211,238,0.28)] bg-[rgba(34,211,238,0.06)] px-4 py-3 text-[13px] text-[#c8d3e0]">손볼 글이 {view.old.locked}편 더 있습니다. 무료 요금제는 점수가 가장 많이 오를 {view.old.items.length}편까지 보여 드립니다. <PlanTag need="plus" />부터 전체 목록을 봅니다. <Link href="/blog-check/plan" className="font-semibold text-[#22d3ee] underline">요금제 보기</Link></p>}
-              <p className="mt-3 text-xs text-[#56657a]">점수는 글 진단 규칙 점수(AI 없이 본문을 읽어 계산)입니다. 고친 뒤에는 네이버가 다시 읽는 데 며칠 걸릴 수 있습니다.</p>
+              <p className="mt-3 text-xs text-[#56657a]">점수는 글 진단 규칙 점수(AI 없이 본문을 읽어 계산)입니다. 고친 뒤에는 검색에 다시 반영되는 데 며칠 걸릴 수 있습니다.</p>
             </>
           )}
         </Card>

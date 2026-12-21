@@ -19,7 +19,7 @@ interface Recent {
 }
 interface HistoryItem { id: string; blogId: string; title: string; createdAt: string; score: number; grade: string }
 interface Result {
-  blog: { blogId: string; title: string; nickname: string; topic: string; mateTopic: string; listCount: number; rssCount: number; storedCount: number; mate?: { is: boolean; topic?: string; year?: number; month?: number } | null; citations?: { total: number; month: number; selection: number; monthNo?: number; selectionMonthNo?: number } | null; influencer?: boolean | null };
+  blog: { blogId: string; title: string; nickname: string; topic: string; mateTopic: string; listCount: number; rssCount: number; storedCount: number; platform?: string; platformLabel?: string; home?: string; mate?: { is: boolean; topic?: string; year?: number; month?: number } | null; citations?: { total: number; month: number; selection: number; monthNo?: number; selectionMonthNo?: number } | null; influencer?: boolean | null };
   info: ManualStats;
   autoKeys: string[];
   failed: string[];
@@ -158,8 +158,9 @@ export default function BlogAnalysisPage() {
   const maxCal = d ? Math.max(1, ...d.calendar.map((c) => c.count)) : 1;
   const maxTopic = d ? Math.max(1, ...d.topics.map((t) => t.count)) : 1;
   const st = data?.info || {};
+  const other = !!data?.blog.platform && data.blog.platform !== "naver";
   const info = d && [
-    ["이웃 수", st.neighbors?.toLocaleString()],
+    [other ? "구독자 수" : "이웃 수", st.neighbors?.toLocaleString()],
     ["최근 30일 발행량", `${d.stats.posts30d}건`],
     ["총 게시물 수", st.totalPosts?.toLocaleString()],
     ["오늘 방문자 수", st.todayVisitors?.toLocaleString()],
@@ -175,11 +176,11 @@ export default function BlogAnalysisPage() {
 
   return (
     <div>
-      <PageHead title="블로그 분석" desc="블로그 아이디만 넣으면 블로그 정보와 최근 글을 자동으로 읽어 등급, 두 지수, 발행 현황, 글별 진단을 한 화면에 보여 줍니다." />
+      <PageHead title="블로그 분석" desc="블로그 아이디나 주소만 넣으면 블로그 정보와 최근 글을 자동으로 읽어 등급, 두 지수, 발행 현황, 글별 진단을 한 화면에 보여 줍니다." />
 
-      <InputPanel foot={<><QuotaLeft kind="blog" /><span>아이디나 블로그 주소 어느 쪽이든 됩니다. 처음 분석은 글 본문을 읽느라 30초쯤 걸립니다.</span></>}>
+      <InputPanel foot={<><QuotaLeft kind="blog" /><span>네이버 블로그는 아이디나 주소, 티스토리와 워드프레스는 블로그 주소를 넣어 주세요. 처음 분석은 글 본문을 읽느라 30초쯤 걸립니다.</span></>}>
         <form className="flex flex-col gap-2 sm:flex-row" onSubmit={(e) => { e.preventDefault(); run(); }}>
-          <input id="blog-id" className={`${inputCls} !min-h-[52px] !text-base`} value={blog} onChange={(e) => setBlog(e.target.value)} placeholder="블로그 아이디 또는 주소 (예: blog.naver.com/아이디)" aria-label="블로그 아이디 또는 주소" autoComplete="off" spellCheck={false} />
+          <input id="blog-id" className={`${inputCls} !min-h-[52px] !text-base`} value={blog} onChange={(e) => setBlog(e.target.value)} placeholder="블로그 아이디 또는 주소 (예: blog.naver.com/아이디, 이름.tistory.com)" aria-label="블로그 아이디 또는 주소" autoComplete="off" spellCheck={false} />
           <button className={`${btnCls} !min-h-[52px] flex-none sm:!px-8`} disabled={loading || !blog.trim()}>{loading ? "분석 중" : "분석하기"}</button>
         </form>
       </InputPanel>
@@ -190,7 +191,7 @@ export default function BlogAnalysisPage() {
           <label htmlFor="blog-history" className="text-xs text-[#8a99ad]">분석 기록</label>
           <select id="blog-history" className={`${inputCls} !w-auto min-w-[17em] !py-2`} value={data?.analysisId || ""} onChange={(e) => openRecord(e.target.value)}>
             {!data?.analysisId && <option value="">기록 선택</option>}
-            {history.map((h) => <option key={h.id} value={h.id}>{fmtWhen(h.createdAt)} · {h.blogId} · {h.score}점 {h.grade}</option>)}
+            {history.map((h) => <option key={h.id} value={h.id}>{fmtWhen(h.createdAt)} · {h.blogId.replace(/^[a-z]+~/, "")} · {h.score}점 {h.grade}</option>)}
           </select>
           {data?.analysisId && <button type="button" className="text-xs text-[#8a99ad] underline-offset-2 hover:text-[#fb7185] hover:underline" onClick={() => removeRecord(data.analysisId!)}>이 기록 지우기</button>}
           {data?.analyzedAt && <span className="text-xs text-[#56657a]">지금 보는 결과는 {fmtWhen(data.analyzedAt)}에 분석한 것입니다. 새로 보려면 분석하기를 누르세요.</span>}
@@ -200,7 +201,7 @@ export default function BlogAnalysisPage() {
       {loading && <Working className="mt-6" steps={["블로그 정보와 글 목록을 읽는 중", "최근 글 본문을 읽는 중", "글마다 점수를 매기는 중", "등급과 지수를 계산하는 중", "거의 다 됐습니다. 글이 많으면 조금 더 걸립니다"]} every={6000} />}
       {!data && !loading && (
         <div className="mt-6">
-          <Preview title="아이디만 넣으면 이런 결과가 나옵니다" note="네이버 공식 등급이 아니라 공개된 자료로 직접 계산한 점수입니다. 결과는 기록으로 남아 다음에 다시 분석하지 않아도 볼 수 있습니다."
+          <Preview title="아이디나 주소만 넣으면 이런 결과가 나옵니다" note="네이버나 구글의 공식 등급이 아니라 공개된 자료로 직접 계산한 점수입니다. 결과는 기록으로 남아 다음에 다시 분석하지 않아도 볼 수 있습니다."
             items={[
               { label: "종합 등급과 두 지수", desc: "최적화 지수와 메이트 적합도를 100점 만점으로 보여 줍니다." },
               { label: "발행 현황", desc: "최근 37일 캘린더, 요일·시간대 습관, 주제별 발행 건수." },
@@ -234,7 +235,7 @@ export default function BlogAnalysisPage() {
             </section>
           )}
           <div id="sec-blog" className="scroll-mt-28">
-          <Card title={<>{data.blog.title || data.blog.blogId} <span className="ml-1 text-xs font-normal text-[#8a99ad]">{[data.blog.nickname, data.blog.blogId, data.blog.topic].filter(Boolean).join(" · ")}</span></>}
+          <Card title={<>{data.blog.title || data.blog.blogId} <span className="ml-1 text-xs font-normal text-[#8a99ad]">{[data.blog.platformLabel, data.blog.nickname, data.blog.home ? data.blog.home.replace(/^https?:\/\//, "") : data.blog.blogId, data.blog.topic].filter(Boolean).join(" · ")}</span></>}
             right={<button type="button" className={btnGhostCls} onClick={() => setShowManual((v) => !v)}>{showManual ? "닫기" : "값 직접 고치기"}</button>}>
             <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
               {info.map(([k, v]) => (
@@ -247,7 +248,7 @@ export default function BlogAnalysisPage() {
             {showManual && (
               <form className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-3" onSubmit={(e) => { e.preventDefault(); run(manual); }}>
                 {MANUAL.map((f) => (
-                  <label key={f.key} className="text-xs text-[#8a99ad]">{f.label}
+                  <label key={f.key} className="text-xs text-[#8a99ad]">{other && f.key === "neighbors" ? "구독자 수" : f.label}
                     <input id={`m-${f.key}`} type={f.type} min={0} className={`${inputCls} mt-1`} placeholder={st[f.key] != null ? `자동: ${st[f.key]}` : "자동 수집 실패"} value={manual[f.key] ?? ""} onChange={(e) => setM(f.key, e.target.value, f.type)} />
                   </label>
                 ))}
@@ -274,6 +275,11 @@ export default function BlogAnalysisPage() {
                 {data.autoNotes.length > 0 && <>본문을 읽지 못한 글이 있습니다: {data.autoNotes[0]}</>}
               </p>
             )}
+            {data.blog.platform && data.blog.platform !== "naver" && (
+              <p id="platform-note" className="mt-3 rounded-xl bg-[#0f1620] px-4 py-3 text-xs leading-relaxed text-[#8a99ad]">
+                <b className="text-[#c8d3e0]">{data.blog.platformLabel} 블로그는 공개된 글 목록(RSS)과 글 화면으로 분석합니다.</b> 방문자 수, 구독자 수, 댓글과 공감은 밖에서 읽을 수 없어 빼고 계산했습니다. 알고 있는 값은 값 직접 고치기에서 넣으면 점수에 들어갑니다. 블로그 메이트와 AI 브리핑 인용은 네이버 블로그 전용이라 여기에는 나오지 않습니다. 글마다 구글 기준 점검은 글 진단에서 글 주소로 볼 수 있습니다.
+              </p>
+            )}
             {data.blog.mateTopic && (
               <p className="mt-3 text-sm text-[#c8d3e0]">이 블로그의 주제는 {data.blog.topic}이고, 메이트 선정 주제로는 <b className="text-[#eef4fb]">{data.blog.mateTopic}</b>에 해당합니다. <Link href="/blog-check/mate" className="font-semibold text-[#22d3ee]">{data.blog.mateTopic} 메이트 순위 보기</Link></p>
             )}
@@ -285,8 +291,8 @@ export default function BlogAnalysisPage() {
                 {data.blog.citations && <span>AI 브리핑 인용 누적 <b className="text-[#eef4fb]">{data.blog.citations.total.toLocaleString()}</b>회 · {data.blog.citations.monthNo ? `${data.blog.citations.monthNo}월` : "이번 달"} <b className="text-[#eef4fb]">{data.blog.citations.month.toLocaleString()}</b>회 · {data.blog.citations.selectionMonthNo ? `${data.blog.citations.selectionMonthNo}월(선정 기준)` : "선정 기준 달"} <b className="text-[#eef4fb]">{data.blog.citations.selection.toLocaleString()}</b>회</span>}
               </div>
             )}
-            <SelectionTiming className="mt-3" />
-            <p className="mt-3 text-xs text-[#56657a]">공개 글 목록 {data.blog.listCount}건과 RSS {data.blog.rssCount}건을 읽었고, 쌓아 둔 글은 모두 {data.blog.storedCount}건입니다. 발행 현황은 최근 {d.stats.coverageDays}일 기준입니다.</p>
+            {(!data.blog.platform || data.blog.platform === "naver") && <SelectionTiming className="mt-3" />}
+            <p className="mt-3 text-xs text-[#56657a]">{other ? `공개된 글 목록(RSS)에서 ${data.blog.listCount}건을 읽었고,` : `공개 글 목록 ${data.blog.listCount}건과 RSS ${data.blog.rssCount}건을 읽었고,`} 쌓아 둔 글은 모두 {data.blog.storedCount}건입니다. 발행 현황은 최근 {d.stats.coverageDays}일 기준입니다.</p>
           </Card>
           </div>
 
@@ -307,9 +313,9 @@ export default function BlogAnalysisPage() {
             <summary className="cursor-pointer font-semibold text-[#eef4fb]">점수가 여러 개인데 무엇을 보면 되나요</summary>
             <ul className="mt-3 space-y-1.5 leading-relaxed">
               <li><b className="text-[#eef4fb]">블로그 점수</b> · 블로그 전체의 대표 점수입니다. 이 점수 하나만 따라가도 됩니다.</li>
-              <li><b className="text-[#eef4fb]">최적화 지수, 메이트 적합도</b> · 블로그 점수를 이루는 두 세부 지수입니다. 어느 쪽이 낮은지 볼 때만 씁니다.</li>
+              <li><b className="text-[#eef4fb]">최적화 지수, {data.diagnosis.b.label}</b> · 블로그 점수를 이루는 두 세부 지수입니다. 어느 쪽이 낮은지 볼 때만 씁니다.</li>
               <li><b className="text-[#eef4fb]">글 점수</b> · 글 한 편의 품질입니다. &quot;추정&quot;이 붙은 점수는 본문을 규칙으로만 본 값이라, 문장을 읽고 채점하는 AI 정밀 채점보다 높게 나올 수 있습니다.</li>
-              <li><b className="text-[#eef4fb]">메이트 준비도</b> · 같은 주제의 메이트 블로그들과 견준 별도 점수입니다. 메이트 적합도는 내 글의 모양만 보고, 준비도는 인용수와 발행량까지 메이트와 비교합니다. <Link href="/blog-check/ready" className="font-semibold text-[#22d3ee] underline">메이트 준비도 보기</Link></li>
+              {(!data.blog.platform || data.blog.platform === "naver") && <li><b className="text-[#eef4fb]">메이트 준비도</b> · 같은 주제의 메이트 블로그들과 견준 별도 점수입니다. 메이트 적합도는 내 글의 모양만 보고, 준비도는 인용수와 발행량까지 메이트와 비교합니다. <Link href="/blog-check/ready" className="font-semibold text-[#22d3ee] underline">메이트 준비도 보기</Link></li>}
             </ul>
           </details>
 
@@ -371,7 +377,7 @@ export default function BlogAnalysisPage() {
           <div id="detail" className="scroll-mt-28">
             <Card title="진단 상세">
               <div className="mb-5 flex flex-wrap gap-2" role="tablist">
-                {([["all", "종합"], ["a", "A. 최적화 지수"], ["b", "B. 메이트 적합도"]] as [Tab, string][]).map(([k, l]) => (
+                {([["all", "종합"], ["a", "A. 최적화 지수"], ["b", `B. ${data.diagnosis.b.label}`]] as [Tab, string][]).map(([k, l]) => (
                   <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
                     className={`min-h-[40px] rounded-xl px-4 text-sm font-semibold ${tab === k ? "bg-[#22d3ee] text-[#04141a]" : "bg-[#0f1620] text-[#8a99ad] hover:text-[#eef4fb]"}`}>{l}</button>
                 ))}
@@ -435,6 +441,7 @@ export default function BlogAnalysisPage() {
                               if (x.state === "found") return <b style={{ color: C.good }}>검색됨 · {x.rank}번째</b>;
                               if (x.state === "missing") return <b style={{ color: C.bad }}>안 잡힘</b>;
                               if (x.state === "wait") return <b style={{ color: C.warn }}>반영 대기</b>;
+                              if (x.state === "unsure") return <span className="text-[#8a99ad]">블로그 검색엔 없음</span>;
                               return <span className="text-[#56657a]">확인 실패</span>;
                             })()}</td>
                             <td className="px-2 text-[#8a99ad]">{p.reactions ?? "–"}</td>
@@ -453,7 +460,7 @@ export default function BlogAnalysisPage() {
                                   ))}
                                   {!p.quick.ok && <li className="flex gap-2"><b className="flex-none text-[#eef4fb]">+</b><span><b className="text-[#eef4fb]">제목 점검</b><br />{p.quick.issues.join(", ")}</span></li>}
                                 </ol>
-                                <p className="mt-3 text-xs text-[#8a99ad]">네이버 글쓰기에서 위 내용을 고친 뒤 다시 분석하면 점수가 갱신됩니다. <Link href={href} className="font-semibold text-[#22d3ee]">문장별 고친 예시까지 보기 (글 진단)</Link></p>
+                                <p className="mt-3 text-xs text-[#8a99ad]">글쓰기 화면에서 위 내용을 고친 뒤 다시 분석하면 점수가 갱신됩니다. <Link href={href} className="font-semibold text-[#22d3ee]">문장별 고친 예시까지 보기 (글 진단)</Link></p>
                               </td>
                             </tr>
                           )}
