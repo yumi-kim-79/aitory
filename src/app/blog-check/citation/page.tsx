@@ -1,16 +1,22 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { btnCls, btnGhostCls, Card, Empty, inputCls, useApi, C } from "@/components/blog-check/ui";
+import { btnCls, btnGhostCls, Card, Empty, inputCls, useAccess, useApi, C } from "@/components/blog-check/ui";
+import { BcLink } from "@/components/blog-check/site";
 
 interface Citation { id: string; keyword: string; checkedAt: string; briefingShown: boolean; ourBlog: "sources" | "images" | "none"; sources: { blogName: string; postedAgo?: string }[] }
 interface Refresh { id: string; keyword: string; variants?: string[]; citationStatus?: string; citationCheckedAt?: string; lastPublishedAt?: string; askedQuestions?: string[]; nextDueAt?: string }
-type Daily = { date: string } & Partial<Record<"citationsTotal" | "citationsMonth" | "views" | "postCount" | "blogmateTotal" | "blogmateA" | "blogmateB" | "blogmateC" | "ourChannelScore" | "ourA" | "ourB" | "ourC", number>>;
+type Daily = { date: string } & Partial<Record<"citationsTotal" | "citationsMonth" | "views" | "postCount" | "blogmateTotal" | "blogmateA" | "blogmateB" | "blogmateC" | "ourChannelScore" | "ourA" | "ourB" | "ourC" | "visitors" | "neighbors", number>>;
 
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const md = (d?: string) => (d ? `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}` : "–");
 const OUR = { sources: "출처 목록에 포함", images: "이미지 묶음에 포함", none: "없음" } as const;
-const DAILY_COLS: [keyof Daily, string][] = [["citationsTotal", "누적 인용수"], ["citationsMonth", "월 인용수"], ["views", "조회수"], ["postCount", "글 수"], ["blogmateTotal", "블로그메이트 종합"], ["blogmateA", "블로그메이트 A"], ["blogmateB", "블로그메이트 B"], ["blogmateC", "블로그메이트 C"]];
+// 자동으로 기록되는 값(전날 확정값, 매일 0시 10분)
+const AUTO_COLS: [keyof Daily, string][] = [["visitors", "방문자 수"], ["postCount", "글 수"], ["neighbors", "이웃 수"]];
+// 네이버가 로그인한 본인에게만 보여 줘서 직접 넣는 값
+const MANUAL_COLS: [keyof Daily, string][] = [["citationsTotal", "누적 인용수"], ["citationsMonth", "월 인용수"], ["views", "조회수"]];
+// 블로그메이트(blogmate.net) 점수와 우리 점수를 대조·보정하려고 둔 관리자용 칸
+const BM_COLS: [keyof Daily, string][] = [["blogmateTotal", "블로그메이트 종합"], ["blogmateA", "블로그메이트 A"], ["blogmateB", "블로그메이트 B"], ["blogmateC", "블로그메이트 C"]];
 
 /** 날짜별 꺾은선 그래프. 값이 없는 날은 건너뛴다. */
 function Lines({ rows, series }: { rows: Daily[]; series: { key: keyof Daily; label: string; color: string; dash?: boolean }[] }) {
@@ -45,6 +51,8 @@ function Lines({ rows, series }: { rows: Daily[]; series: { key: keyof Daily; la
 
 export default function CitationPage() {
   const api = useApi();
+  const { admin } = useAccess();
+  const [myBlog, setMyBlog] = useState<string | null>(null);
   const [cites, setCites] = useState<Citation[]>([]);
   const [refresh, setRefresh] = useState<Refresh[]>([]);
   const [daily, setDaily] = useState<Daily[]>([]);
@@ -63,6 +71,7 @@ export default function CitationPage() {
     const get = async (p: string) => { try { const r = await api(p); const j = await r.json(); return j.items || []; } catch { return []; } };
     const [a, b, c] = await Promise.all([get("/api/blog-check/citations"), get("/api/blog-check/refresh"), get("/api/blog-check/daily")]);
     setCites(a); setRefresh(b); setDaily(c);
+    try { const j = await (await api("/api/blog-check/prefs")).json(); setMyBlog(j.prefs?.blogId || ""); } catch { setMyBlog(""); }
   }, [api]);
   // 처음 열 때 한 번 불러온다 (비동기라 렌더 중 setState가 아니다)
   // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -94,9 +103,9 @@ export default function CitationPage() {
   const importCsv = async () => {
     const lines = csv.trim().split("\n").map((l) => l.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)|\t/).map((c) => c.replace(/^"|"$/g, "").trim()));
     if (!lines.length) return;
-    const names: Record<string, string> = { 날짜: "date", 누적: "citationsTotal", 월: "citationsMonth", 조회: "views", 글: "postCount", 종합: "blogmateTotal" };
+    const names: Record<string, string> = { 날짜: "date", 누적: "citationsTotal", 월: "citationsMonth", 조회: "views", 방문: "visitors", 글: "postCount", 종합: "blogmateTotal" };
     const hasHead = !/^\d{4}/.test(lines[0][0]);
-    const head = hasHead ? lines[0].map((h) => Object.entries(names).find(([k]) => h.includes(k))?.[1] || (/A/.test(h) ? "blogmateA" : /B/.test(h) ? "blogmateB" : /C/.test(h) ? "blogmateC" : "")) : ["date", "citationsTotal", "citationsMonth", "views", "postCount"];
+    const head = hasHead ? lines[0].map((h) => Object.entries(names).find(([k]) => h.includes(k))?.[1] || (/A/.test(h) ? "blogmateA" : /B/.test(h) ? "blogmateB" : /C/.test(h) ? "blogmateC" : "")) : ["date", "citationsTotal", "citationsMonth", "views"];
     const rows = lines.slice(hasHead ? 1 : 0).map((c) => { const o: Record<string, string> = {}; head.forEach((h, i) => { if (h && c[i]) o[h] = h === "date" ? c[i].replace(/[./]/g, "-").replace(/-(\d)(?=-|$)/g, "-0$1") : c[i]; }); return o; });
     if (await send("/api/blog-check/daily", { rows })) setCsv("");
   };
@@ -211,28 +220,39 @@ export default function CitationPage() {
         </Card>
 
         <div className="grid items-start gap-5 lg:grid-cols-2">
-          <Card title="일별 인용수"><Lines rows={daily} series={[{ key: "citationsTotal", label: "누적 인용수", color: C.cyan }]} />
-            <div className="mt-3"><Lines rows={daily} series={[{ key: "citationsMonth", label: "월 인용수", color: C.good }, { key: "views", label: "조회수", color: C.warn }]} /></div></Card>
-          <Card title="우리 점수와 블로그메이트 점수">
-            <Lines rows={daily} series={[{ key: "ourChannelScore", label: "우리 종합", color: C.cyan }, { key: "blogmateTotal", label: "블로그메이트 종합", color: C.cyan, dash: true }, { key: "ourA", label: "우리 A", color: C.good }, { key: "blogmateA", label: "블로그메이트 A", color: C.good, dash: true }, { key: "ourB", label: "우리 B", color: C.warn }, { key: "blogmateB", label: "블로그메이트 B", color: C.warn, dash: true }]} />
-            <p className="mt-2 text-xs text-[#56657a]">우리 점수는 블로그 분석을 돌린 날 자동으로 기록됩니다. 블로그메이트 점수는 아래에 직접 넣습니다.</p></Card>
+          <Card title="일별 인용수와 방문자"><Lines rows={daily} series={[{ key: "citationsTotal", label: "누적 인용수", color: C.cyan }]} />
+            <div className="mt-3"><Lines rows={daily} series={[{ key: "citationsMonth", label: "월 인용수", color: C.good }, { key: "visitors", label: "방문자 수", color: C.cyan }, { key: "views", label: "조회수", color: C.warn }]} /></div></Card>
+          <Card title={admin ? "우리 점수와 블로그메이트 점수" : "블로그 점수 추이"}>
+            <Lines rows={daily} series={[{ key: "ourChannelScore", label: "종합", color: C.cyan }, { key: "ourA", label: "A 지수", color: C.good }, { key: "ourB", label: "B 지수", color: C.warn }, ...(admin ? [{ key: "blogmateTotal" as const, label: "블로그메이트 종합", color: C.cyan, dash: true }, { key: "blogmateA" as const, label: "블로그메이트 A", color: C.good, dash: true }, { key: "blogmateB" as const, label: "블로그메이트 B", color: C.warn, dash: true }] : [])]} />
+            <p className="mt-2 text-xs text-[#56657a]">점수는 블로그 분석을 돌린 날 자동으로 기록됩니다.{admin ? " 블로그메이트 점수는 아래에 직접 넣습니다(관리자 전용)." : ""}</p></Card>
         </div>
 
-        <Card title="일별 기록 입력">
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
+        <Card title="일별 기록">
+          <div id="daily-auto-note" className="rounded-xl border border-[rgba(34,211,238,0.24)] bg-[rgba(34,211,238,0.06)] p-4 text-[13px] leading-relaxed text-[#c8d3e0]">
+            <p className="font-bold text-[#eef4fb]">매일 0시 10분에 전날 수치가 자동으로 기록됩니다</p>
+            <p className="mt-1">방문자 수, 글 수, 이웃 수를 전날 확정값으로 남깁니다. 메이트로 선정된 블로그는 인용수도 함께 기록됩니다. 자정에 하루 수치가 새로 시작되기 때문에, 자정이 지난 뒤 전날 값을 읽어 정확한 하루치를 남깁니다.</p>
+            {myBlog === "" ? <p className="mt-1 text-[#fbbf24]">아직 내 블로그가 정해지지 않아 자동 기록이 꺼져 있습니다. <BcLink href="/blog-check/posts" className="underline">내 글 관리</BcLink>에서 블로그를 한 번 불러오면 켜집니다.</p>
+              : myBlog ? <p className="mt-1 text-xs text-[#8a99ad]">기록하는 블로그: {myBlog}</p> : null}
+          </div>
+          <p className="mb-2 mt-4 text-sm font-bold text-[#eef4fb]">직접 넣는 값</p>
+          <p className="mb-3 text-xs leading-relaxed text-[#8a99ad]">인용수(메이트가 아닌 블로그)와 조회수는 네이버가 로그인한 본인의 통계 화면에만 보여 줘서 자동으로 읽을 수 없습니다. 기록해 두고 싶을 때만 넣으세요.</p>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             <label className="text-xs text-[#8a99ad]">날짜<input id="d-date" type="date" className={`${inputCls} mt-1`} value={dr.date || ""} onChange={(e) => setDr({ ...dr, date: e.target.value })} /></label>
-            {DAILY_COLS.map(([k, l]) => <label key={k} className="text-xs text-[#8a99ad]">{l}<input id={`d-${k}`} type="number" step="any" className={`${inputCls} mt-1`} value={dr[k] || ""} onChange={(e) => setDr({ ...dr, [k]: e.target.value })} /></label>)}
+            {[...MANUAL_COLS, ...(admin ? BM_COLS : [])].map(([k, l]) => <label key={k} className="text-xs text-[#8a99ad]">{l}{BM_COLS.some(([b]) => b === k) ? " (관리자)" : ""}<input id={`d-${k}`} type="number" step="any" className={`${inputCls} mt-1`} value={dr[k] || ""} onChange={(e) => setDr({ ...dr, [k]: e.target.value })} /></label>)}
           </div>
           <button type="button" className={`${btnCls} mt-3`} onClick={saveDaily}>저장</button>
           <details className="mt-3 text-sm text-[#8a99ad]"><summary className="cursor-pointer">시트에서 CSV로 가져오기</summary>
-            <textarea id="d-csv" rows={5} className={`${inputCls} mt-2`} value={csv} onChange={(e) => setCsv(e.target.value)} placeholder={"시트에서 복사한 내용을 붙여넣으세요.\n머리글이 없으면 날짜, 누적 인용수, 월 인용수, 조회수, 글 수 순서로 읽습니다."} aria-label="CSV 붙여넣기" />
+            <textarea id="d-csv" rows={5} className={`${inputCls} mt-2`} value={csv} onChange={(e) => setCsv(e.target.value)} placeholder={"시트에서 복사한 내용을 붙여넣으세요.\n머리글이 없으면 날짜, 누적 인용수, 월 인용수, 조회수 순서로 읽습니다."} aria-label="CSV 붙여넣기" />
             <button type="button" className={`${btnGhostCls} mt-2`} disabled={!csv.trim()} onClick={importCsv}>가져오기</button>
           </details>
-          {daily.length > 0 && (
-            <div className="mt-4 overflow-x-auto"><table className="w-full min-w-[640px] text-sm">
-              <thead><tr className="border-b border-[rgba(138,153,173,0.18)] text-left text-xs text-[#8a99ad]"><th className="py-2 font-medium">날짜</th>{DAILY_COLS.map(([k, l]) => <th key={k} className="px-2 text-right font-medium">{l.replace("블로그메이트 ", "BM ")}</th>)}<th className="px-2 text-right font-medium">우리 종합</th></tr></thead>
-              <tbody>{[...daily].reverse().slice(0, 14).map((r) => <tr key={r.date} className="border-b border-[rgba(138,153,173,0.1)]"><td className="py-2 text-[#8a99ad]">{md(r.date)}</td>{DAILY_COLS.map(([k]) => <td key={k} className="px-2 text-right tabular-nums text-[#eef4fb]">{typeof r[k] === "number" ? (r[k] as number).toLocaleString() : "–"}</td>)}<td className="px-2 text-right tabular-nums text-[#22d3ee]">{r.ourChannelScore ?? "–"}</td></tr>)}</tbody></table></div>
-          )}
+          {daily.length > 0 && (() => {
+            const cols = [...AUTO_COLS, ...MANUAL_COLS, ...(admin ? BM_COLS : [])];
+            return (
+              <div className="mt-4 overflow-x-auto"><table className="w-full min-w-[640px] text-sm">
+                <thead><tr className="border-b border-[rgba(138,153,173,0.18)] text-left text-xs text-[#8a99ad]"><th className="py-2 font-medium">날짜</th>{cols.map(([k, l]) => <th key={k} className="px-2 text-right font-medium">{l.replace("블로그메이트 ", "BM ")}</th>)}<th className="px-2 text-right font-medium">블로그 점수</th></tr></thead>
+                <tbody>{[...daily].reverse().slice(0, 14).map((r) => <tr key={r.date} className="border-b border-[rgba(138,153,173,0.1)]"><td className="py-2 text-[#8a99ad]">{md(r.date)}</td>{cols.map(([k]) => <td key={k} className="px-2 text-right tabular-nums text-[#eef4fb]">{typeof r[k] === "number" ? (r[k] as number).toLocaleString() : "–"}</td>)}<td className="px-2 text-right tabular-nums text-[#22d3ee]">{r.ourChannelScore ?? "–"}</td></tr>)}</tbody></table></div>
+            );
+          })()}
         </Card>
       </div>
     </div>
