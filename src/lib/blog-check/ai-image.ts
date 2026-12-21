@@ -1,13 +1,18 @@
 // 초안·완성본의 【AI 이미지: 장면】 자리에 넣을 이미지를 구글 제미나이로 만든다(프로 기능).
 // 화면 캡처, 실제 제품·장소 사진처럼 지어내면 안 되는 것은 만들지 않는다. 그런 자리는 글에 【캡처: …】로 남긴다.
 // 환경변수: GEMINI_API_KEY(필수), GEMINI_IMAGE_MODEL(선택, 모델을 바꿀 때).
+import { createHash } from "node:crypto";
 import { adminDb } from "@/lib/firebase-admin";
 import { FieldValue } from "firebase-admin/firestore";
 
 // 앱몬스터 블로그 이미지를 만들 때 써 온 것과 같은 호출 방식·모델이다.
 export const IMAGE_MODEL = process.env.GEMINI_IMAGE_MODEL || "gemini-3.1-flash-image";
 const ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${IMAGE_MODEL}:generateContent`;
-export const imageReady = () => !!process.env.GEMINI_API_KEY;
+/** 환경변수에 붙여 넣다 섞인 공백·줄바꿈·따옴표를 떼어 낸 키 */
+const apiKey = () => (process.env.GEMINI_API_KEY || "").trim().replace(/^["']|["']$/g, "").trim();
+export const imageReady = () => !!apiKey();
+/** 서버에 들어 있는 키가 내가 넣으려던 키와 같은지 견줄 때 쓰는 지문. 키 자체는 내보내지 않는다. */
+export const keyFingerprint = () => { const k = apiKey(); return { length: k.length, fingerprint: k ? createHash("sha256").update(k).digest("hex").slice(0, 10) : "", model: IMAGE_MODEL }; };
 export const IMAGE_DESC_MAX = 300;
 
 export interface MadeImage { mime: string; data: string }
@@ -30,11 +35,25 @@ function findImage(node: unknown, depth = 0): MadeImage | null {
   return null;
 }
 
+/** 구글이 돌려준 오류를 사용자가 알아볼 말로 바꾼다. 한도 초과(429)는 무료 등급 한도인지, 얼마나 기다리면 되는지까지 알려 준다. */
+export function geminiError(status: number, text: string): string {
+  if (status === 401 || status === 403) return "이미지 생성 키가 맞지 않거나 권한이 없습니다. 관리자에게 알려 주세요.";
+  if (status === 429) {
+    const wait = Number(text.match(/"retryDelay"\s*:\s*"(\d+)(?:\.\d+)?s"/)?.[1] || text.match(/retry in (\d+)/i)?.[1] || 0);
+    const free = /free_tier/i.test(text);
+    if (/limit:\s*0\b/.test(text)) return "구글 이미지 생성 한도가 0으로 잡혀 있습니다. 이 모델은 지금 쓰는 키의 무료 등급에서 쓸 수 없어, 관리자가 키의 요금 등급을 올려야 합니다.";
+    const when = wait > 0 && wait <= 120 ? `${wait}초 뒤` : /PerDay/i.test(text) ? "내일(한국 시간 오후 5시쯤 한도가 다시 채워집니다)" : "잠시 뒤";
+    return `구글 이미지 생성 한도를 넘었습니다${free ? "(무료 등급 한도)" : ""}. ${when} 다시 해 주세요. 사용 횟수는 줄지 않았습니다.`;
+  }
+  if (status >= 500) return "구글 이미지 생성 서버가 잠시 응답하지 않습니다. 잠시 뒤 다시 해 주세요.";
+  return "이미지를 만들지 못했습니다. 장면 설명을 바꿔 다시 해 주세요.";
+}
+
 const kstToday = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
 
 /** 장면 설명 한 줄로 정사각형 이미지 한 장을 만든다. 글자와 로고, 실제 화면은 넣지 않게 한다. */
 export async function makeImage(o: { desc: string; title?: string; keyword?: string }): Promise<MadeImage> {
-  const key = process.env.GEMINI_API_KEY;
+  const key = apiKey();
   if (!key) throw new Error("이미지 생성 키(GEMINI_API_KEY)가 설정되지 않았습니다.");
   const prompt = [
     "블로그 글 본문에 넣을 사진 한 장을 만든다.",
@@ -51,8 +70,9 @@ export async function makeImage(o: { desc: string; title?: string; keyword?: str
   });
   const text = await res.text();
   if (!res.ok) {
-    console.error("[blog-check/image] 제미나이 응답", res.status, text.slice(0, 400));
-    throw new Error(res.status === 429 ? "이미지 생성 요청이 몰려 있습니다. 잠시 뒤 다시 해 주세요." : res.status === 401 || res.status === 403 ? "이미지 생성 키가 맞지 않거나 권한이 없습니다." : "이미지를 만들지 못했습니다. 장면 설명을 바꿔 다시 해 주세요.");
+    // 구글의 오류 본문은 여러 줄이라 한 줄로 줄여 남긴다(한도 숫자와 다시 시도할 시간까지 보이게).
+    console.error("[blog-check/image] 제미나이 응답", res.status, text.replace(/\s+/g, " ").slice(0, 1500));
+    throw new Error(geminiError(res.status, text));
   }
   let json: unknown = null;
   try { json = JSON.parse(text); } catch { /* 아래에서 처리 */ }

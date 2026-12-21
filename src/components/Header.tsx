@@ -1,5 +1,6 @@
 "use client";
 
+import { PostfitMark } from "@/components/blog-check/Logo";
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -32,7 +33,7 @@ export default function Header() {
     <header className="sticky top-0 z-50 border-b border-[rgba(138,153,173,0.14)] bg-[#0a0e14]/72 backdrop-blur-md">
       <div className="max-w-6xl mx-auto px-4 h-14 flex items-center justify-between">
         <Link href="/" className="flex items-center gap-2 text-xl font-bold text-[#eef4fb]" style={{ fontFamily: "var(--font-display)" }}>
-          <span className="inline-flex w-6 h-6 rounded-md bg-[#22d3ee] items-center justify-center text-[#04141a] text-[13px] font-extrabold">{IS_POSTFIT ? "P" : "A"}</span>
+          {IS_POSTFIT ? <PostfitMark size={26} /> : <span className="inline-flex w-6 h-6 rounded-md bg-[#22d3ee] items-center justify-center text-[#04141a] text-[13px] font-extrabold">A</span>}
           {IS_POSTFIT ? "포스트핏" : "Aitory"}
         </Link>
 

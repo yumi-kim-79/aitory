@@ -47,6 +47,8 @@ const nextConfig: NextConfig = {
     // beforeFiles 규칙은 맞는 것을 이어서 다 적용하므로, 이미 바꾼 주소(/blog-check…)는 둘째 규칙에서 빠지게 했다.
     return {
       beforeFiles: [
+        // 브라우저가 기본으로 찾는 /favicon.ico 에도 포스트핏 로고를 준다
+        { source: "/favicon.ico", destination: "/postfit/favicon.ico" },
         { source: "/", destination: "/blog-check" },
         { source: "/:path((?!api/|_next/|auth|legal|blog-check|.*\\.[a-zA-Z0-9]+$).+)", destination: "/blog-check/:path" },
       ],

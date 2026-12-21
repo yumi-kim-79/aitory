@@ -5,11 +5,12 @@ import { useAuth } from "@/contexts/AuthContext";
 import { C, Card, useAccess, PageHead } from "@/components/blog-check/ui";
 import { FEATURE_GROUPS, Plan, PLAN_ORDER, planLabel, PLANS, QUOTA, QUOTA_KINDS, TRIAL_DAYS } from "@/lib/blog-check/plans";
 
-const COLOR: Record<Plan, string> = { free: C.dim, plus: C.cyan, pro: "#c4b5fd" };
+const COLOR: Record<Plan, string> = { free: C.dim, plus: C.cyan, pro: "#c4b5fd", ultra: "#fbbf24" };
 const POINTS: Record<Plan, string[]> = {
   free: ["블로그 분석 하루 3회, 글 진단 규칙 점수 무제한", "AI 정밀 채점 하루 2회", "키워드·트렌드·글감·제목·경쟁 글 비교", "메이트 명단·메이트 준비도 점수", "발행 캘린더, 노출 확인, 검색 순위 추적", "일별 기록 최근 30일, 주간 리포트 메일"],
-  plus: ["무료의 모든 기능", "AI 정밀 채점 하루 30회", "AI 수정 완성본 월 30건", "블로그 분석 하루 30회", "일별 기록·추이 최근 1년", "손볼 예전 글 전체 목록"],
-  pro: ["플러스의 모든 기능", "AI 초안 쓰기 월 30건", "AI 이미지 만들기 월 60장", "AI 수정 완성본 월 150건", "AI 정밀 채점·블로그 분석 하루 100회", "일별 기록 전체 기간", "기록 CSV 내려받기"],
+  plus: ["무료의 모든 기능", "AI 정밀 채점 하루 10회", "AI 수정 완성본 월 30건", "블로그 분석 하루 30회", "일별 기록·추이 최근 1년", "손볼 예전 글 전체 목록"],
+  pro: ["플러스의 모든 기능", "AI 초안 쓰기 월 30건", "AI 이미지 만들기 월 25장", "AI 수정 완성본 월 60건", "AI 정밀 채점 하루 15회, 블로그 분석 하루 100회", "일별 기록 전체 기간", "기록 CSV 내려받기"],
+  ultra: ["프로의 모든 기능", "AI 이미지 만들기 월 50장 (프로의 두 배)", "AI 초안 쓰기 월 40건", "AI 수정 완성본 월 60건", "AI 정밀 채점 하루 15회", "글마다 이미지를 넉넉히 쓰는 분께"],
 };
 /** 처음 유료로 넘어갈 때 권하는 요금제 */
 const PICK: Plan = "plus";
@@ -52,15 +53,15 @@ export default function PlanPage() {
         </div>
       )}
 
-      <div className="mt-8 grid items-stretch gap-4 md:grid-cols-3">
+      <div className="mt-8 grid items-stretch gap-4 md:grid-cols-2 xl:grid-cols-4">
         {PLAN_ORDER.map((p) => (
-          <section key={p} id={`plan-${p}`} className={`relative flex flex-col rounded-2xl border bg-[#131b28] p-5 sm:p-6 ${p === PICK ? "md:-my-2 md:py-8 shadow-lg" : ""}`} style={{ borderColor: mine === p || (!mine && p === PICK) ? COLOR[p] : "rgba(138,153,173,0.18)" }}>
+          <section key={p} id={`plan-${p}`} className={`relative flex flex-col rounded-2xl border bg-[#131b28] p-5 sm:p-6 ${p === PICK ? "xl:-my-2 xl:py-8 shadow-lg" : ""}`} style={{ borderColor: mine === p || (!mine && p === PICK) ? COLOR[p] : "rgba(138,153,173,0.18)" }}>
             {p === PICK && mine !== p && <span className="absolute -top-3 left-5 rounded-full px-3 py-1 text-xs font-bold text-[#04141a]" style={{ background: COLOR[p] }}>추천</span>}
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-lg font-bold" style={{ color: COLOR[p] }}>{PLANS[p].name}</h2>
               {mine === p && <span className="rounded-md px-2 py-0.5 text-xs font-bold" style={{ color: COLOR[p], background: `${COLOR[p]}22` }}>{st?.source === "trial" ? "체험 중" : "사용 중"}</span>}
             </div>
-            <p className="mt-2 text-3xl font-extrabold text-[#eef4fb]">{won(PLANS[p].price)}<span className="ml-1 text-sm font-medium text-[#8a99ad]">{p === "free" ? "기간 제한 없음" : "/ 월 · 부가세 포함"}</span></p>
+            <p className="mt-2 text-3xl font-extrabold text-[#eef4fb]">{won(PLANS[p].price)}<span className="mt-0.5 block text-sm font-medium text-[#8a99ad]">{p === "free" ? "기간 제한 없음" : "월 · 부가세 포함"}</span></p>
             <p className="mt-1 text-[13px] text-[#8a99ad]">{PLANS[p].tagline}</p>
             <ul className="mt-4 flex-1 space-y-2 text-sm text-[#c8d3e0]">
               {POINTS[p].map((t, i) => <li key={t} className="flex gap-2"><span aria-hidden style={{ color: COLOR[p] }}>✓</span><span className={i === 0 && p !== "free" ? "font-semibold text-[#eef4fb]" : ""}>{t}</span></li>)}
@@ -69,7 +70,7 @@ export default function PlanPage() {
               {p === "free" ? (
                 user ? <p className="text-xs text-[#56657a]">가입하면 바로 쓸 수 있습니다.</p> : <Link href="/auth/signin" className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl border border-[rgba(138,153,173,0.28)] px-5 text-[15px] font-bold text-[#eef4fb] hover:border-[#22d3ee]">무료로 시작하기</Link>
               ) : open ? (
-                <p className="rounded-xl bg-[#0f1620] px-3.5 py-2.5 text-xs leading-relaxed text-[#8a99ad]">{user ? "공개 기간에는 이 요금제의 기능을 모두 무료로 쓸 수 있습니다." : `가입하면 ${TRIAL_DAYS}일 동안 이 요금제의 기능을 모두 써 볼 수 있습니다. 카드는 필요 없습니다.`}</p>
+                <p className="rounded-xl bg-[#0f1620] px-3.5 py-2.5 text-xs leading-relaxed text-[#8a99ad]">{p === "ultra" ? "체험과 공개 기간에는 프로 한도까지 쓸 수 있습니다. 울트라 한도는 신청한 뒤 적용됩니다." : user ? "공개 기간에는 이 요금제의 기능을 모두 무료로 쓸 수 있습니다." : `가입하면 ${TRIAL_DAYS}일 동안 이 요금제의 기능을 모두 써 볼 수 있습니다. 카드는 필요 없습니다.`}</p>
               ) : mine === p && st?.source === "paid" ? (
                 <p className="text-xs text-[#56657a]">{st.until}까지 사용 중입니다. 연장은 카카오톡 채널로 신청해 주세요.</p>
               ) : (
@@ -85,22 +86,22 @@ export default function PlanPage() {
           <li>가입할 때 요금제를 고르지 않습니다. 카드 등록도 없습니다.</li>
           <li>가입한 날부터 {TRIAL_DAYS}일 동안 프로의 모든 기능을 써 봅니다.</li>
           <li>{TRIAL_DAYS}일이 지나면 결제 없이 무료 요금제로 바뀝니다. 자동으로 결제되는 일은 없습니다.</li>
-          <li>더 쓰고 싶을 때만 플러스나 프로를 신청합니다. 매달 직접 결제하는 방식이라 원하지 않는 달은 넘어가면 됩니다.</li>
+          <li>더 쓰고 싶을 때만 플러스, 프로, 울트라 가운데 골라 신청합니다. 매달 직접 결제하는 방식이라 원하지 않는 달은 넘어가면 됩니다.</li>
         </ol>
       </Card>
 
       <Card className="mt-6" title="기능별 비교">
         <div className="overflow-x-auto">
-          <table id="plan-table" className="w-full min-w-[640px] text-sm">
+          <table id="plan-table" className="w-full min-w-[760px] text-sm">
             <thead>
               <tr className="border-b border-[rgba(138,153,173,0.18)] text-left text-xs text-[#8a99ad]">
                 <th className="py-2 font-medium">기능</th>
-                {PLAN_ORDER.map((p) => <th key={p} className={`w-[18%] px-2 py-2 text-center text-sm font-bold ${p === PICK ? "rounded-t-lg bg-[rgba(34,211,238,0.04)]" : ""}`} style={{ color: COLOR[p] }}>{PLANS[p].name}<span className="block text-[11px] font-normal text-[#8a99ad]">{p === "free" ? "0원" : `월 ${won(PLANS[p].price)}`}</span></th>)}
+                {PLAN_ORDER.map((p) => <th key={p} className={`w-[15%] px-2 py-2 text-center text-sm font-bold ${p === PICK ? "rounded-t-lg bg-[rgba(34,211,238,0.04)]" : ""}`} style={{ color: COLOR[p] }}>{PLANS[p].name}<span className="block text-[11px] font-normal text-[#8a99ad]">{p === "free" ? "0원" : `월 ${won(PLANS[p].price)}`}</span></th>)}
               </tr>
             </thead>
             {FEATURE_GROUPS.map((g) => (
               <tbody key={g.title}>
-                <tr><th colSpan={4} scope="colgroup" className="pb-1 pt-5 text-left text-[13px] font-bold text-[#eef4fb]">{g.title}{g.desc && <span className="ml-2 text-xs font-normal text-[#8a99ad]">{g.desc}</span>}</th></tr>
+                <tr><th colSpan={PLAN_ORDER.length + 1} scope="colgroup" className="pb-1 pt-5 text-left text-[13px] font-bold text-[#eef4fb]">{g.title}{g.desc && <span className="ml-2 text-xs font-normal text-[#8a99ad]">{g.desc}</span>}</th></tr>
                 {g.rows.map((r) => (
                   <tr key={r.label} className="border-b border-[rgba(138,153,173,0.1)] transition-colors hover:bg-[rgba(138,153,173,0.05)]">
                     <th scope="row" className="py-2.5 pr-2 text-left font-normal text-[#c8d3e0]">{r.label}{r.note && <span className="block text-xs text-[#56657a]">{r.note}</span>}</th>

@@ -1,0 +1,14 @@
+{
+  "name": "포스트핏 - 네이버 블로그 진단",
+  "short_name": "포스트핏",
+  "description": "네이버 블로그와 글을 발행 전후로 진단해 점수와 고칠 곳을 알려 줍니다",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0a0e14",
+  "theme_color": "#0a0e14",
+  "icons": [
+    { "src": "/postfit/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/postfit/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/postfit/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

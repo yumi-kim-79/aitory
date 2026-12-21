@@ -1,5 +1,6 @@
 "use client";
 
+import { PLANS, type Plan } from "@/lib/blog-check/plans";
 import { useEffect, useState } from "react";
 import { btnCls, Card, Empty, inputCls, useAccess, useApi, PageHead } from "@/components/blog-check/ui";
 
@@ -29,7 +30,7 @@ export default function BetaPage() {
     setGMsg("");
     const r = await api("/api/blog-check/plan", { body: { email, plan, months: Number(months), memo } });
     const j = await r.json();
-    setGMsg(r.ok ? (plan === "free" ? `${email}의 유료 요금제를 거뒀습니다.` : `${email}에게 ${plan === "pro" ? "프로" : "플러스"}를 ${j.until}까지 줬습니다.`) : j.error || "처리하지 못했습니다.");
+    setGMsg(r.ok ? (plan === "free" ? `${email}의 유료 요금제를 거뒀습니다.` : `${email}에게 ${PLANS[plan as Plan]?.name || plan}를 ${j.until}까지 줬습니다.`) : j.error || "처리하지 못했습니다.");
     if (r.ok) { setG({ email: "", plan: "plus", months: "1", memo: "" }); await load(); }
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -80,7 +81,7 @@ export default function BetaPage() {
       <Card className="mt-5" title="요금제 주기">
         <div className="flex flex-wrap items-center gap-3">
           <input id="plan-email" className={`${inputCls} !w-64`} value={g.email} onChange={(e) => setG({ ...g, email: e.target.value })} placeholder="이메일" aria-label="요금제를 줄 이메일" />
-          <select id="plan-kind" className={`${inputCls} !w-32`} value={g.plan} onChange={(e) => setG({ ...g, plan: e.target.value })} aria-label="요금제"><option value="plus">플러스</option><option value="pro">프로</option></select>
+          <select id="plan-kind" className={`${inputCls} !w-32`} value={g.plan} onChange={(e) => setG({ ...g, plan: e.target.value })} aria-label="요금제"><option value="plus">플러스</option><option value="pro">프로</option><option value="ultra">울트라</option></select>
           <select id="plan-months" className={`${inputCls} !w-28`} value={g.months} onChange={(e) => setG({ ...g, months: e.target.value })} aria-label="기간">{["1", "3", "6", "12"].map((m) => <option key={m} value={m}>{m}개월</option>)}</select>
           <input className={`${inputCls} !w-56`} value={g.memo} onChange={(e) => setG({ ...g, memo: e.target.value })} placeholder="메모 (예: 2/3 입금 확인)" aria-label="메모" />
           <button id="plan-grant" type="button" className={btnCls} disabled={!g.email.trim()} onClick={() => grant(g.email, g.plan, g.months, g.memo)}>주기</button>
@@ -93,7 +94,7 @@ export default function BetaPage() {
             <thead><tr className="border-b border-[rgba(138,153,173,0.18)] text-left text-xs text-[#8a99ad]"><th className="py-2 font-medium">이메일</th><th className="px-2 font-medium">요금제</th><th className="px-2 font-medium">끝나는 날</th><th className="px-2 font-medium">메모</th><th className="px-2" /></tr></thead>
             <tbody>{grants.map((x) => (
               <tr key={x.email} className="border-b border-[rgba(138,153,173,0.1)]">
-                <td className="py-2.5 text-[#eef4fb]">{x.email}</td><td className="px-2 text-[#eef4fb]">{x.plan === "pro" ? "프로" : "플러스"}</td><td className="px-2 text-[#8a99ad]">{x.until || ""}</td><td className="px-2 text-[#8a99ad]">{x.memo || ""}</td>
+                <td className="py-2.5 text-[#eef4fb]">{x.email}</td><td className="px-2 text-[#eef4fb]">{PLANS[x.plan as Plan]?.name || x.plan}</td><td className="px-2 text-[#8a99ad]">{x.until || ""}</td><td className="px-2 text-[#8a99ad]">{x.memo || ""}</td>
                 <td className="px-2 text-right"><button type="button" className="text-xs text-[#fb7185] hover:underline" onClick={() => grant(x.email, "free", "1")}>거두기</button></td>
               </tr>
             ))}</tbody></table></div>

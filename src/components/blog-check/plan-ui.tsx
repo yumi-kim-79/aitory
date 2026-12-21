@@ -6,7 +6,7 @@ import { BcLink } from "@/components/blog-check/site";
 import { Plan, planAtLeast, PLANS, QuotaKind } from "@/lib/blog-check/plans";
 import type { ImageSlot, WriteResult } from "@/lib/blog-check/ai-write";
 
-const TAG: Record<Plan, string> = { free: C.dim, plus: C.cyan, pro: "#c4b5fd" };
+const TAG: Record<Plan, string> = { free: C.dim, plus: C.cyan, pro: "#c4b5fd", ultra: "#fbbf24" };
 
 /** 지금 요금제로 쓸 수 있는지. 관리자와 공개 기간에는 모두 열려 있다. */
 export function usePlan() {

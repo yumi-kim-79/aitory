@@ -92,3 +92,8 @@ input:focus, textarea:focus, select:focus {
 .disabled\:bg-slate-300:disabled { background-color: var(--bg-soft); color: var(--ink-faint); }
 .disabled\:bg-slate-50:disabled { background-color: var(--bg-elev); }
 .disabled\:text-slate-400:disabled { color: var(--ink-faint); }
+
+/* ---------- 포스트핏 첫 화면: 로그인 확인 전에 무엇을 보여 줄지 (blog-check/layout.tsx 의 HINT 가 data-pf-in 을 붙인다) ---------- */
+.pf-wait-skel { display: none; }
+html[data-pf-in] .pf-wait-skel { display: block; }
+html[data-pf-in] .pf-wait-intro { display: none; }
