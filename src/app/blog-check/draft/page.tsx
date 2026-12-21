@@ -7,11 +7,14 @@ import { AXES, PASS_LINE } from "@/lib/blog-check/rubric";
 import type { Finding, RuleMetrics, ScoredItem, SectionSignal } from "@/lib/blog-check/rules";
 import { PlanTag, UpgradeHint, usePlan, WriteResultView } from "@/components/blog-check/plan-ui";
 import type { WriteResult } from "@/lib/blog-check/ai-write";
+import PlatformSelect, { SeoCard, useRememberedPlatform } from "@/components/blog-check/PlatformSelect";
+import type { PlatformKey } from "@/lib/blog-check/platforms";
+import type { SeoCheck } from "@/lib/blog-check/seo-check";
 
 interface Result {
   id: string; stage: "pre" | "post"; title: string; keyword: string; total: number; grade: string; ai: boolean;
   axes: Record<string, number>; items: ScoredItem[]; findings: Finding[]; metrics: RuleMetrics; sections: SectionSignal[];
-  fetchedBody?: string;
+  fetchedBody?: string; platform?: PlatformKey; seo?: SeoCheck | null;
   titleAlternatives: string[]; missingAnswerItems: string[]; experienceQuestions: string[]; rank?: number | null; notes: string[];
 }
 interface Saved { id: string; stage: string; title: string; keyword: string; total: number; grade: string; axes: Record<string, number>; ai: boolean; rank: number | null; createdAt: string; perf: { comp?: string; cited?: string; bm?: string } }
@@ -30,6 +33,8 @@ export default function DraftPage() {
   const [keyword, setKeyword] = useState("");
   const [kind, setKind] = useState("사용법");
   useRememberedKind(kind, setKind);
+  const [platform, setPlatform] = useState<PlatformKey>("naver");
+  useRememberedPlatform(platform, setPlatform);
   const [url, setUrl] = useState("");
   const [photos, setPhotos] = useState("");
   const [body, setBody] = useState("");
@@ -72,11 +77,11 @@ export default function DraftPage() {
     // 글 주소로 진단할 때는 화면에 남아 있던 본문·사진 수를 쓰지 않고 그 글에서 새로 읽는다
     const t = over?.title ?? title, u = over?.url ?? url, stg = over ? "post" : stage, b = over ? "" : body;
     const byUrl = stg === "post" && !!u.trim() && !b.trim();
-    if (over && !u.trim()) { setError("네이버 블로그 글 주소를 넣어 주세요. 예: blog.naver.com/아이디/글번호"); return; }
+    if (over && !u.trim()) { setError("글 주소를 넣어 주세요. 예: blog.naver.com/아이디/글번호, 이름.tistory.com/123"); return; }
     if (!byUrl && (!t.trim() || !b.trim())) { setError(stage === "post" ? "글 주소를 넣거나 제목과 본문을 넣어 주세요." : "제목과 본문을 넣어 주세요."); return; }
     setBusy(true); setError(""); setStep("rules"); setRw(null); setRwErr("");
     try {
-      const r = await api("/api/blog-check/draft", { body: { title: t, body: b, keyword, kind, stage: stg, url: u, photosManual: over || photos === "" ? null : Number(photos), useAi, save: useAi } });
+      const r = await api("/api/blog-check/draft", { body: { title: t, body: b, keyword, kind, platform, stage: stg, url: u, photosManual: over || photos === "" ? null : Number(photos), useAi, save: useAi } });
       if (!r.ok || !r.body) throw new Error((await r.json().catch(() => ({}))).error || "채점에 실패했습니다.");
       const reader = r.body.getReader(); const dec = new TextDecoder(); let buf = "";
       for (;;) {
@@ -91,6 +96,7 @@ export default function DraftPage() {
           if (msg.error) throw new Error(msg.error);
           if (msg.done) {
             setRes(msg.done);
+            if (msg.done.platform && msg.done.url) setPlatform(msg.done.platform);
             if (msg.done.fetchedBody) { setBody(msg.done.fetchedBody); setStage("post"); if (msg.done.url) setUrl(msg.done.url); if (!t.trim()) setTitle(msg.done.title); if (over || photos === "") setPhotos(String(msg.done.metrics?.imgN ?? "")); }
             if (msg.done.id) loadSaved();
           }
@@ -146,10 +152,10 @@ export default function DraftPage() {
           <form id="d-url-form" className="mb-4 rounded-xl bg-[#0f1620] p-3" onSubmit={(e) => { e.preventDefault(); setFromBlog(true); run(false, { title: "", url }); }}>
             <label htmlFor="d-url" className="block text-xs font-semibold text-[#eef4fb]">이미 올린 글은 주소만 넣으면 됩니다</label>
             <div className="mt-2 flex flex-col gap-2 sm:flex-row">
-              <input id="d-url" className={inputCls} value={url} onChange={(e) => setUrl(e.target.value)} placeholder="blog.naver.com/아이디/글번호" inputMode="url" aria-describedby="d-url-help" />
+              <input id="d-url" className={inputCls} value={url} onChange={(e) => setUrl(e.target.value)} placeholder="blog.naver.com/아이디/글번호 또는 이름.tistory.com/123" inputMode="url" aria-describedby="d-url-help" />
               <button id="d-url-run" className={`${btnCls} flex-none`} disabled={busy}>주소로 진단</button>
             </div>
-            <p id="d-url-help" className="mt-2 text-xs text-[#56657a]">제목, 본문, 사진 수를 글에서 자동으로 읽어 규칙 진단 결과를 바로 보여 줍니다. 모바일 주소와 naver.me 짧은 주소도 됩니다. 전체 공개 글만 읽을 수 있습니다.</p>
+            <p id="d-url-help" className="mt-2 text-xs text-[#56657a]">제목, 본문, 사진 수를 글에서 자동으로 읽어 규칙 진단 결과를 바로 보여 줍니다. 네이버 블로그(모바일 주소, naver.me 짧은 주소 포함)와 티스토리, 워드프레스 글 주소를 넣을 수 있습니다. 전체 공개 글만 읽을 수 있습니다.</p>
           </form>
           <div className="space-y-3">
             <label className="block text-xs text-[#8a99ad]">제목<input id="d-title" className={`${inputCls} mt-1`} value={title} onChange={(e) => setTitle(e.target.value)} /></label>
@@ -159,6 +165,8 @@ export default function DraftPage() {
                 <KindSelect id="d-kind" className="mt-1" value={kind} onChange={setKind} /></label>
             </div>
             <p id="d-kind-hint" className="text-xs text-[#8a99ad]"><KindHint kind={kind} /></p>
+            <label className="block text-xs text-[#8a99ad]">글을 올리는 곳 (주소로 진단하면 자동으로 알아냅니다)
+              <PlatformSelect id="d-platform" className="mt-1" value={platform} onChange={setPlatform} /></label>
             {stage === "post" && (
               <label className="block text-xs text-[#8a99ad]">실제 올린 사진 수 (글 주소로 읽으면 자동으로 채워집니다)<input id="d-photos" type="number" min={0} className={`${inputCls} mt-1`} value={photos} onChange={(e) => setPhotos(e.target.value)} /></label>
             )}
@@ -213,6 +221,8 @@ export default function DraftPage() {
                   <Radar labels={AXES.map((a) => a.label)} sets={[...(pre ? [{ v: AXES.map((a) => (pre.axes[a.key] || 0) / a.max), color: C.dim, dash: true }] : []), { v: AXES.map((a) => res.axes[a.key] / a.max), color: C.cyan }]} />
                 </div>
               </Card>
+
+              {res.seo && <SeoCard seo={res.seo} platform={res.platform} />}
 
               <Card title={`고칠 곳 ${sorted.length}건`}>
                 {sorted.length === 0 && <p className="text-sm text-[#8a99ad]">깎인 곳이 없습니다.</p>}
