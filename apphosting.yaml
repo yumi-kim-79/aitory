@@ -11,3 +11,13 @@ env:
   # 이 값으로 빌드하면 블로그 진단 화면만 포스트핏 이름과 짧은 주소로 나온다(next.config.ts, src/lib/blog-check/site.ts)
   - variable: NEXT_PUBLIC_SITE
     value: postfit
+  # 화면 아래와 약관에 적는 사업자 정보(공개되는 값). 사업자등록증(2026-09-29 정정)과 통신판매업신고증(2026-05-28)에서 옮겼다.
+  # 주소(NEXT_PUBLIC_BIZ_ADDRESS)와 전화(NEXT_PUBLIC_BIZ_PHONE)는 넣으면 함께 나온다(src/lib/blog-check/legal-docs.ts).
+  - variable: NEXT_PUBLIC_BIZ_NAME
+    value: 앱 몬스터
+  - variable: NEXT_PUBLIC_BIZ_OWNER
+    value: 김유미
+  - variable: NEXT_PUBLIC_BIZ_REG_NO
+    value: 528-73-00609
+  - variable: NEXT_PUBLIC_BIZ_MAIL_ORDER_NO
+    value: 제 2026-인천서구-2186 호
