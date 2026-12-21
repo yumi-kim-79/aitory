@@ -17,6 +17,9 @@ const notoSansKr = Noto_Sans_KR({
   weight: ["400", "500", "700", "900"],
 });
 
+// 네이버 서치어드바이저가 postfit.kr 소유 확인용으로 준 값(공개되는 값이라 코드에 둔다)
+const NAVER_VERIFY = "48bf998d1b9162e7afba56ba0bc1c45b59a0349c";
+
 // 포스트핏(postfit.kr)으로 빌드하면 로그인·약관 화면에도 포스트핏 이름이 붙는다
 export const metadata: Metadata = IS_POSTFIT
   ? {
@@ -29,10 +32,10 @@ export const metadata: Metadata = IS_POSTFIT
         apple: [{ url: "/postfit/apple-icon.png", sizes: "180x180" }],
       },
       manifest: "/postfit/manifest.json",
-      // 네이버 서치어드바이저·구글 서치 콘솔에서 받은 확인 값을 환경변수에 넣으면 태그가 붙는다
+      // 구글 서치 콘솔 확인 값은 환경변수에 넣으면 태그가 붙는다
       verification: {
         ...(process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION ? { google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION } : {}),
-        ...(process.env.NEXT_PUBLIC_NAVER_SITE_VERIFICATION ? { other: { "naver-site-verification": process.env.NEXT_PUBLIC_NAVER_SITE_VERIFICATION } } : {}),
+        other: { "naver-site-verification": process.env.NEXT_PUBLIC_NAVER_SITE_VERIFICATION || NAVER_VERIFY },
       },
     }
   : { title: "Aitory - AI 업무 자동화 플랫폼", description: "AI가 당신의 업무를 대신합니다" };
