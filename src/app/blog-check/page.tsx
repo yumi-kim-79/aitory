@@ -158,8 +158,9 @@ export default function BlogAnalysisPage() {
   const maxCal = d ? Math.max(1, ...d.calendar.map((c) => c.count)) : 1;
   const maxTopic = d ? Math.max(1, ...d.topics.map((t) => t.count)) : 1;
   const st = data?.info || {};
+  const other = !!data?.blog.platform && data.blog.platform !== "naver";
   const info = d && [
-    ["이웃 수", st.neighbors?.toLocaleString()],
+    [other ? "구독자 수" : "이웃 수", st.neighbors?.toLocaleString()],
     ["최근 30일 발행량", `${d.stats.posts30d}건`],
     ["총 게시물 수", st.totalPosts?.toLocaleString()],
     ["오늘 방문자 수", st.todayVisitors?.toLocaleString()],
@@ -247,7 +248,7 @@ export default function BlogAnalysisPage() {
             {showManual && (
               <form className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-3" onSubmit={(e) => { e.preventDefault(); run(manual); }}>
                 {MANUAL.map((f) => (
-                  <label key={f.key} className="text-xs text-[#8a99ad]">{f.label}
+                  <label key={f.key} className="text-xs text-[#8a99ad]">{other && f.key === "neighbors" ? "구독자 수" : f.label}
                     <input id={`m-${f.key}`} type={f.type} min={0} className={`${inputCls} mt-1`} placeholder={st[f.key] != null ? `자동: ${st[f.key]}` : "자동 수집 실패"} value={manual[f.key] ?? ""} onChange={(e) => setM(f.key, e.target.value, f.type)} />
                   </label>
                 ))}
@@ -290,8 +291,8 @@ export default function BlogAnalysisPage() {
                 {data.blog.citations && <span>AI 브리핑 인용 누적 <b className="text-[#eef4fb]">{data.blog.citations.total.toLocaleString()}</b>회 · {data.blog.citations.monthNo ? `${data.blog.citations.monthNo}월` : "이번 달"} <b className="text-[#eef4fb]">{data.blog.citations.month.toLocaleString()}</b>회 · {data.blog.citations.selectionMonthNo ? `${data.blog.citations.selectionMonthNo}월(선정 기준)` : "선정 기준 달"} <b className="text-[#eef4fb]">{data.blog.citations.selection.toLocaleString()}</b>회</span>}
               </div>
             )}
-            <SelectionTiming className="mt-3" />
-            <p className="mt-3 text-xs text-[#56657a]">공개 글 목록 {data.blog.listCount}건과 RSS {data.blog.rssCount}건을 읽었고, 쌓아 둔 글은 모두 {data.blog.storedCount}건입니다. 발행 현황은 최근 {d.stats.coverageDays}일 기준입니다.</p>
+            {(!data.blog.platform || data.blog.platform === "naver") && <SelectionTiming className="mt-3" />}
+            <p className="mt-3 text-xs text-[#56657a]">{other ? `공개된 글 목록(RSS)에서 ${data.blog.listCount}건을 읽었고,` : `공개 글 목록 ${data.blog.listCount}건과 RSS ${data.blog.rssCount}건을 읽었고,`} 쌓아 둔 글은 모두 {data.blog.storedCount}건입니다. 발행 현황은 최근 {d.stats.coverageDays}일 기준입니다.</p>
           </Card>
           </div>
 
