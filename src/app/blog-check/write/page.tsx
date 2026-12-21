@@ -226,7 +226,7 @@ function Compose({ keyword }: { keyword: string }) {
   };
   return (
     <Card title={<>AI 초안 쓰기 <PlanTag need="pro" /></>}>
-      <p className="text-[13px] leading-relaxed text-[#c8d3e0]">검색어와 내가 직접 해 본 일을 메모로 적으면, 글 진단 기준에 맞춘 초안을 써 드립니다. 메모에 없는 경험은 지어내지 않고 채울 자리로 남깁니다.</p>
+      <p className="text-[13px] leading-relaxed text-[#c8d3e0]">검색어와 내가 직접 해 본 일을 메모로 적으면, 글 진단 기준에 맞춘 초안을 써 드립니다. 메모에 없는 경험은 지어내지 않고 채울 자리로 남깁니다. 분위기 사진은 AI 이미지로 만들 수 있고, 화면 캡처가 필요한 곳은 본문에 【캡처: …】로 표시해 드립니다.</p>
       {!plan.can("pro") ? <div className="mt-3"><UpgradeHint need="pro" what="AI 초안 쓰기" /></div> : (
         <form className="mt-3 space-y-2" onSubmit={(e) => { e.preventDefault(); run(); }}>
           <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_auto]">

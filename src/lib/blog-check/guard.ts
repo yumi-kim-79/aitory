@@ -3,7 +3,7 @@ import { getUserDoc } from "@/lib/auth";
 import { adminDb } from "@/lib/firebase-admin";
 import { FieldValue } from "firebase-admin/firestore";
 import { resolvePlan } from "./plan";
-import { limitOf, lowestPlanFor, Plan, planAtLeast, PLANS, PlanState, QUOTA, QUOTA_KINDS, QuotaKind } from "./plans";
+import { limitOf, lowestPlanFor, Plan, planAtLeast, PLANS, PlanState, QUOTA, QUOTA_KINDS, QuotaKind, unitOf } from "./plans";
 
 /**
  * 블로그 진단을 쓸 수 있는 사람과 그 사람의 자료 범위.
@@ -86,7 +86,7 @@ export async function takeQuota(a: Access, kind: QuotaKind, n = 1): Promise<Resp
     if (used + n > limit) {
       const day = rule.period === "day";
       const more = a.plan.source !== "open" && !rule.api && a.plan.plan !== "pro" ? ` 더 쓰려면 요금제를 올려 주세요.` : "";
-      return Response.json({ error: `${rule.label}: ${day ? "하루" : "이번 달"} ${limit}${day ? "회" : "건"}까지 쓸 수 있습니다. ${day ? "내일" : "다음 달에"} 다시 이용해 주세요.${more}`, code: "quota", kind, limit }, { status: 429 });
+      return Response.json({ error: `${rule.label}: ${day ? "하루" : "이번 달"} ${limit}${unitOf(kind)}까지 쓸 수 있습니다. ${day ? "내일" : "다음 달에"} 다시 이용해 주세요.${more}`, code: "quota", kind, limit }, { status: 429 });
     }
     await ref.set({ uid: a.userId, date: day_(rule.period), [kind]: FieldValue.increment(n) }, { merge: true });
   } catch (e) { console.error("[blog-check] 한도 확인 실패:", e instanceof Error ? e.message : e); }

@@ -12,10 +12,10 @@ export const TRIAL_DAYS = 14;
 export const PLANS: Record<Plan, { name: string; price: number; tagline: string }> = {
   free: { name: "무료", price: 0, tagline: "분석과 추천은 기간 제한 없이 무료" },
   plus: { name: "플러스", price: 9900, tagline: "AI 채점을 넉넉하게, 고친 완성본까지" },
-  pro: { name: "프로", price: 19900, tagline: "AI 초안 쓰기와 전체 기록, 내려받기" },
+  pro: { name: "프로", price: 19900, tagline: "AI 초안 쓰기와 AI 이미지, 전체 기록" },
 };
 
-export type QuotaKind = "blog" | "ai" | "keyword" | "trend" | "missing" | "rewrite" | "compose";
+export type QuotaKind = "blog" | "ai" | "keyword" | "trend" | "missing" | "rewrite" | "compose" | "image";
 export interface QuotaRule { label: string; period: "day" | "month"; limits: Record<Plan, number>; /** 네이버 API 기반: 요금제와 상관없이 같은 한도 */ api?: boolean }
 
 export const QUOTA: Record<QuotaKind, QuotaRule> = {
@@ -23,6 +23,7 @@ export const QUOTA: Record<QuotaKind, QuotaRule> = {
   ai: { label: "AI 정밀 채점", period: "day", limits: { free: 2, plus: 30, pro: 100 } },
   rewrite: { label: "AI 수정 완성본", period: "month", limits: { free: 0, plus: 30, pro: 150 } },
   compose: { label: "AI 초안 쓰기", period: "month", limits: { free: 0, plus: 0, pro: 30 } },
+  image: { label: "AI 이미지 만들기", period: "month", limits: { free: 0, plus: 0, pro: 60 } },
   keyword: { label: "키워드 조회", period: "day", limits: { free: 30, plus: 30, pro: 30 }, api: true },
   trend: { label: "트렌드 조회", period: "day", limits: { free: 60, plus: 60, pro: 60 }, api: true },
   missing: { label: "글 누락·노출 확인", period: "day", limits: { free: 5, plus: 5, pro: 5 }, api: true },
@@ -30,7 +31,7 @@ export const QUOTA: Record<QuotaKind, QuotaRule> = {
 export const QUOTA_KINDS = Object.keys(QUOTA) as QuotaKind[];
 
 /** 유료 결제를 열기 전(베타·무료 공개 기간)에 모두에게 주는 한도. 기능은 전부 열려 있다. */
-export const OPEN_LIMITS: Record<QuotaKind, number> = { blog: 30, ai: 20, rewrite: 30, compose: 10, keyword: 30, trend: 60, missing: 5 };
+export const OPEN_LIMITS: Record<QuotaKind, number> = { blog: 30, ai: 20, rewrite: 30, compose: 10, image: 10, keyword: 30, trend: 60, missing: 5 };
 
 /** 일별 기록(인용수·방문자·점수 추이)을 며칠 치까지 보여 주는지. null은 전체. */
 export const HISTORY_DAYS: Record<Plan, number | null> = { free: 30, plus: 365, pro: null };
@@ -40,7 +41,9 @@ export const OLD_POSTS: Record<Plan, number | null> = { free: 3, plus: null, pro
 export const CSV_PLAN: Plan = "pro";
 
 export const lowestPlanFor = (kind: QuotaKind): Plan => PLAN_ORDER.find((p) => QUOTA[kind].limits[p] > 0) || "pro";
-const per = (k: QuotaKind, p: Plan) => { const n = QUOTA[k].limits[p]; return n ? `${QUOTA[k].period === "day" ? "하루" : "월"} ${n}${QUOTA[k].period === "day" ? "회" : "건"}` : "–"; };
+/** 한도를 세는 단위. 이미지는 "장", 월 한도는 "건", 하루 한도는 "회". */
+export const unitOf = (k: QuotaKind) => (k === "image" ? "장" : QUOTA[k].period === "day" ? "회" : "건");
+const per = (k: QuotaKind, p: Plan) => { const n = QUOTA[k].limits[p]; return n ? `${QUOTA[k].period === "day" ? "하루" : "월"} ${n}${unitOf(k)}` : "–"; };
 const days = (n: number | null) => (n == null ? "전체 기간" : n >= 365 ? "최근 1년" : `최근 ${n}일`);
 
 export interface FeatureRow { label: string; free: string; plus: string; pro: string; note?: string }
@@ -56,6 +59,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
       quota("ai", "문장마다 깎인 이유와 고친 예시, 제목 대안"),
       quota("rewrite", "진단 결과를 반영해 글 전체를 다시 써서 내려받기"),
       quota("compose", "검색어와 내 경험 메모로 초안 만들기"),
+      quota("image", "초안·완성본의 이미지 자리에 넣을 정사각형 이미지를 AI로 만들기"),
     ],
   },
   {

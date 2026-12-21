@@ -2,7 +2,7 @@
 
 import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
-import { QUOTA, type PlanState, type QuotaKind } from "@/lib/blog-check/plans";
+import { QUOTA, unitOf, type PlanState, type QuotaKind } from "@/lib/blog-check/plans";
 
 export const C = { cyan: "#22d3ee", good: "#34d399", warn: "#fbbf24", bad: "#fb7185", dim: "#8a99ad", faint: "#56657a", line: "rgba(138,153,173,0.18)", soft: "#1a2333" };
 export const scoreColor = (v: number) => (v >= 90 ? C.good : v >= 70 ? C.cyan : v >= 60 ? C.warn : C.bad);
@@ -170,7 +170,7 @@ export function QuotaLeft({ kind }: { kind: QuotaKind }) {
   return (
     <span>
       {QUOTA[kind].period === "day" ? "오늘" : "이번 달"} 남은 {QUOTA[kind].label}{" "}
-      <b style={{ color: left === 0 ? C.bad : left <= Math.max(1, max * 0.2) ? C.warn : "#eef4fb" }}>{left}</b> / {max}회
+      <b style={{ color: left === 0 ? C.bad : left <= Math.max(1, max * 0.2) ? C.warn : "#eef4fb" }}>{left}</b> / {max}{unitOf(kind)}
     </span>
   );
 }

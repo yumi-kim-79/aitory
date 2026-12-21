@@ -22,7 +22,9 @@ const FORMAT = `글의 틀:
 - 따라 하는 순서는 "먼저", "그다음", "이어서", "마지막으로"로 잇고, 번호 목록이나 표를 쓸 수 있는 곳은 쓴다.
 - 소제목마다 숫자·날짜·버전·메뉴 경로 같은 확인할 수 있는 정보를 넣되, 원문이나 메모에 없는 값은 지어내지 않는다.
 - "무조건", "최고", "완벽" 같은 과장 표현은 쓰지 않는다.
-- 사진이나 캡처가 들어갈 자리는 【이미지: 무엇을 찍은 화면인지】로 표시한다.
+- 이미지가 들어갈 자리는 두 가지로 나눠 표시한다. 소제목 하나에 하나를 넘기지 않고, 글 전체에 3~6곳 둔다.
+  · 【AI 이미지: 장면 설명】 분위기나 상황을 보여 주는 사진처럼 AI가 그려도 되는 자리. 장면을 한 문장으로 구체적으로 적는다(누가·무엇을·어디서). 글자, 로고, 실제 화면, 실제 제품의 정확한 모습이 필요한 장면은 여기에 쓰지 않는다.
+  · 【캡처: 어떤 화면인지】 앱·웹·설정 화면, 결제 내역, 실제 제품·장소 사진처럼 글쓴이가 직접 캡처하거나 찍어야 하는 자리. 어떤 화면의 어느 부분인지 적는다. 순서를 따라 하는 글이면 단계마다 필요한 화면을 빠뜨리지 않는다.
 - 글 끝에 "정리하면"으로 시작하는 정리 단락을 둔다.
 경험에 대한 규칙(가장 중요):
 - 글쓴이가 직접 한 일은 원문이나 메모에 적힌 것만 "제가 ~해 보니"처럼 1인칭으로 쓴다.
@@ -38,10 +40,22 @@ const FORMAT = `글의 틀:
 
 export interface WriteResult {
   title: string; body: string; changes: string[];
-  /** 글쓴이가 채워야 할 【경험: …】 자리 수와 【이미지: …】 자리 수 */
+  /** 글쓴이가 채워야 할 【경험: …】 자리 수와 이미지 자리 수(AI 이미지 + 캡처) */
   expMarks: number; imgMarks: number; chars: number;
+  /** 이미지 자리 목록. ai는 AI로 만들 수 있는 장면, capture는 글쓴이가 직접 캡처하거나 찍어야 하는 화면. */
+  slots: ImageSlot[];
   /** 규칙 점수(AI 채점 없이 추정). 고쳐 쓰기에서는 고치기 전 점수도 함께 준다. */
   ruleTotal: number; ruleBefore?: number;
+}
+
+export interface ImageSlot { kind: "ai" | "capture"; text: string }
+/** 본문에서 이미지 자리 표시를 순서대로 뽑는다. 예전 표시(【이미지: …】)는 직접 넣을 자리로 본다. */
+export function imageSlots(body: string): ImageSlot[] {
+  const out: ImageSlot[] = [];
+  for (const m of body.matchAll(/【\s*(AI\s*이미지|캡처|캡쳐|이미지|사진)\s*[:：]\s*([^】]+)】/g)) {
+    out.push({ kind: /^AI/i.test(m[1]) ? "ai" : "capture", text: m[2].trim().slice(0, 300) });
+  }
+  return out;
 }
 
 function parse(text: string): { title: string; body: string; changes: string[] } | null {
@@ -55,9 +69,9 @@ function parse(text: string): { title: string; body: string; changes: string[] }
 }
 
 const ruleTotal = (input: DraftInput) => summarize(runRules(input), null, !!input.keyword).total;
-const finish = (p: { title: string; body: string; changes: string[] }, base: Pick<DraftInput, "keyword" | "kind">, before?: number): WriteResult => ({
-  ...p,
-  expMarks: (p.body.match(/【경험/g) || []).length, imgMarks: (p.body.match(/【이미지/g) || []).length, chars: p.body.replace(/\s/g, "").length,
+const finish = (p: { title: string; body: string; changes: string[] }, base: Pick<DraftInput, "keyword" | "kind">, before?: number, slots = imageSlots(p.body)): WriteResult => ({
+  ...p, slots,
+  expMarks: (p.body.match(/【경험/g) || []).length, imgMarks: slots.length, chars: p.body.replace(/\s/g, "").length,
   ruleTotal: ruleTotal({ title: p.title, body: p.body, keyword: base.keyword, kind: base.kind, stage: "pre", photosManual: null }),
   ...(before != null ? { ruleBefore: before } : {}),
 });

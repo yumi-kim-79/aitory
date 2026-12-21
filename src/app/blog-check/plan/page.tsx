@@ -9,7 +9,7 @@ const COLOR: Record<Plan, string> = { free: C.dim, plus: C.cyan, pro: "#c4b5fd" 
 const POINTS: Record<Plan, string[]> = {
   free: ["블로그 분석 하루 3회, 글 진단 규칙 점수 무제한", "AI 정밀 채점 하루 2회", "키워드·트렌드·글감·제목·경쟁 글 비교", "메이트 명단·메이트 준비도 점수", "발행 캘린더, 노출 확인, 검색 순위 추적", "일별 기록 최근 30일, 주간 리포트 메일"],
   plus: ["무료의 모든 기능", "AI 정밀 채점 하루 30회", "AI 수정 완성본 월 30건", "블로그 분석 하루 30회", "일별 기록·추이 최근 1년", "손볼 예전 글 전체 목록"],
-  pro: ["플러스의 모든 기능", "AI 초안 쓰기 월 30건", "AI 수정 완성본 월 150건", "AI 정밀 채점·블로그 분석 하루 100회", "일별 기록 전체 기간", "기록 CSV 내려받기"],
+  pro: ["플러스의 모든 기능", "AI 초안 쓰기 월 30건", "AI 이미지 만들기 월 60장", "AI 수정 완성본 월 150건", "AI 정밀 채점·블로그 분석 하루 100회", "일별 기록 전체 기간", "기록 CSV 내려받기"],
 };
 /** 처음 유료로 넘어갈 때 권하는 요금제 */
 const PICK: Plan = "plus";
@@ -26,7 +26,7 @@ export default function PlanPage() {
 
   return (
     <div>
-      <PageHead title="요금제" desc="분석과 추천은 기간 제한 없이 무료입니다. 돈을 받는 것은 AI가 글을 채점하고 고쳐 쓰는 기능과 오래된 기록 보관뿐입니다. 가입할 때 요금제를 고르지 않아도 됩니다." />
+      <PageHead title="요금제" desc="분석과 추천은 기간 제한 없이 무료입니다. 돈을 받는 것은 AI가 글을 채점하고 쓰고 이미지를 만드는 기능과 오래된 기록 보관뿐입니다. 가입할 때 요금제를 고르지 않아도 됩니다." />
 
       {st && (
         <div id="plan-now" className="mt-5 rounded-2xl border border-[rgba(34,211,238,0.35)] bg-[rgba(34,211,238,0.08)] px-5 py-4 text-sm leading-relaxed text-[#c8d3e0]">
