@@ -1,4 +1,5 @@
 // 가이드 글. 점수 기준을 설명하는 글이라, 숫자는 rubric.ts의 값을 그대로 끌어다 쓴다 (기준을 바꾸면 글도 같이 바뀐다).
+import { KINDS } from "./kinds";
 import { AXES, BLOG_A, BLOG_B, BLOG_GRADES, GRADES, ITEMS, OVERALL_WEIGHT, PASS_LINE } from "./rubric";
 
 export type GuideBlock =
@@ -90,6 +91,10 @@ export const GUIDES: GuideArticle[] = [
       { h: "규칙 채점과 AI 정밀 채점" },
       { p: "채점 항목은 두 종류입니다. 글자 수, 소제목 수, 1인칭 표현처럼 셀 수 있는 것은 규칙으로 바로 채점하고, \"이 경험 문장이 구체적인가\", \"출처 없는 수치가 있는가\"처럼 읽어야 알 수 있는 것은 AI가 채점합니다. 규칙 채점만으로 낸 점수에는 \"추정\"이 붙습니다." },
       { table: { head: ["축", "항목", "배점", "채점"], rows: ITEMS.map((it) => [AXES.find((a) => a.key === it.axis)?.label || "", it.label, `${it.max}점`, it.by === "rule" ? "규칙" : "AI"]) } },
+      { h: "글 종류에 따라 달라지는 기준" },
+      { p: "맛집 후기와 설정 방법 글은 좋은 글의 모양이 다릅니다. 그래서 글 종류를 고르면 제목 길이, 사진 수, 소제목 수 기준이 그 종류에 맞게 바뀌고, 순서 표현(먼저, 그다음…)은 따라 하는 글에서만 봅니다. 블로그 분석이 글을 자동으로 채점할 때는 글의 주제에 맞는 종류를 알아서 고릅니다." },
+      { table: { head: ["글 종류", "어떤 글", "제목", "사진", "소제목", "순서 표현", "구체 사실로 보는 것"], rows: KINDS.map((k) => [k.label, k.hint, `${k.title[0]}자 이내`, `${k.photos[0]}장 이상`, `${k.heads[0]}~${k.heads[1]}개`, k.order ? "봄" : "안 봄", k.facts]) } },
+      { p: "IT 글 네 종류를 뺀 나머지 종류의 숫자는 처음 정한 값입니다. 같은 주제 메이트 글의 실제 수치가 모이면 그에 맞춰 고칩니다." },
       { h: "등급" },
       { table: { head: ["등급", "점수"], rows: gradeRows(GRADES) } },
       { h: "고칠 점을 읽는 법" },

@@ -25,7 +25,7 @@ export default function ReportPage() {
   const [report, setReport] = useState<WeeklyReport | null>(null);
   const [past, setPast] = useState<WeeklyReport[]>([]);
   const [prefs, setPrefs] = useState<Prefs>({});
-  const [mailReady, setMailReady] = useState(false);
+  const [mailReady, setMailReady] = useState<boolean | null>(null); // null: 아직 모름(불러오는 중)
   const [blog, setBlog] = useState("");
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState("load");
@@ -114,7 +114,7 @@ export default function ReportPage() {
 
         <Card title="메일로 받기">
           <p className="text-[13px] leading-relaxed text-[#c8d3e0]">켜 두면 매주 월요일 아침에 지난주 리포트를 메일로 보내 드립니다.</p>
-          {!mailReady && <p className={`${noteBox} mt-3`}>메일 발송은 아직 준비 중입니다. 지금 켜 두면 발송이 열리는 주부터 받게 되고, 그 전까지는 이 화면에서 리포트를 볼 수 있습니다.</p>}
+          {mailReady === false && <p className={`${noteBox} mt-3`}>메일 발송은 아직 준비 중입니다. 지금 켜 두면 발송이 열리는 주부터 받게 되고, 그 전까지는 이 화면에서 리포트를 볼 수 있습니다.</p>}
           <form className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]" onSubmit={(e) => { e.preventDefault(); save({ email, weeklyMail: true, ...(prefs.blogId ? {} : { blog }) }, "mail", "메일 받기를 켰습니다."); }}>
             <input id="report-email" type="email" className={inputCls} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="받을 메일 주소" aria-label="받을 메일 주소" />
             <button id="report-mail-on" className={btnCls} disabled={!!busy || !email.trim()}>{prefs.weeklyMail ? "주소 저장" : "메일 받기 켜기"}</button>

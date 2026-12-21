@@ -1,5 +1,6 @@
 "use client";
 
+import KindSelect, { KindHint, useRememberedKind } from "@/components/blog-check/KindSelect";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Bar, btnCls, btnGhostCls, Card, Empty, Gauge, GradeBadge, inputCls, Radar, useApi, C, PageHead, Preview, QuotaLeft } from "@/components/blog-check/ui";
 import { AXES, PASS_LINE } from "@/lib/blog-check/rubric";
@@ -28,6 +29,7 @@ export default function DraftPage() {
   const [title, setTitle] = useState("");
   const [keyword, setKeyword] = useState("");
   const [kind, setKind] = useState("사용법");
+  useRememberedKind(kind, setKind);
   const [url, setUrl] = useState("");
   const [photos, setPhotos] = useState("");
   const [body, setBody] = useState("");
@@ -132,7 +134,7 @@ export default function DraftPage() {
 
   return (
     <div>
-      <PageHead title="글 진단" desc={<>발행 전 초안과 발행 후 글을 같은 기준으로 채점합니다. {PASS_LINE}점 이상이 발행 기준입니다.</>} />
+      <PageHead title="글 진단" desc={<>발행 전 초안과 발행 후 글을 같은 기준으로 채점합니다. AI 정밀 채점 {PASS_LINE}점 이상이 발행 기준입니다.</>} />
 
       <div className="mt-6 grid items-start gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <Card>
@@ -154,8 +156,9 @@ export default function DraftPage() {
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="block text-xs text-[#8a99ad]">목표 검색어 (선택)<input id="d-kw" className={`${inputCls} mt-1`} value={keyword} onChange={(e) => setKeyword(e.target.value)} /></label>
               <label className="block text-xs text-[#8a99ad]">글 종류
-                <select id="d-kind" className={`${inputCls} mt-1`} value={kind} onChange={(e) => setKind(e.target.value)}>{["사용법", "사고·소식", "AI·비교", "개발 사례"].map((k) => <option key={k}>{k}</option>)}</select></label>
+                <KindSelect id="d-kind" className="mt-1" value={kind} onChange={setKind} /></label>
             </div>
+            <p id="d-kind-hint" className="text-xs text-[#8a99ad]"><KindHint kind={kind} /></p>
             {stage === "post" && (
               <label className="block text-xs text-[#8a99ad]">실제 올린 사진 수 (글 주소로 읽으면 자동으로 채워집니다)<input id="d-photos" type="number" min={0} className={`${inputCls} mt-1`} value={photos} onChange={(e) => setPhotos(e.target.value)} /></label>
             )}
@@ -198,8 +201,8 @@ export default function DraftPage() {
                 <div className="grid items-center gap-4 sm:grid-cols-[minmax(0,240px)_minmax(0,1fr)]">
                   <Gauge value={res.total} grade={res.grade} note={res.ai ? undefined : "추정"} />
                   <div>
-                    <h2 className="text-2xl font-bold text-[#eef4fb]">{pass ? "발행해도 좋습니다" : "발행 보류"}</h2>
-                    <p className="mt-1 text-sm text-[#8a99ad]">{pass ? `${PASS_LINE}점 기준을 넘었습니다.` : `${PASS_LINE}점까지 ${Math.round((PASS_LINE - res.total) * 10) / 10}점 남았습니다.`}{!res.ai && " 규칙 항목만 채점한 추정치입니다."}</p>
+                    <h2 className="text-2xl font-bold text-[#eef4fb]">{!res.ai ? "규칙 점수 (추정)" : pass ? "발행해도 좋습니다" : "발행 보류"}</h2>
+                    <p className="mt-1 text-sm text-[#8a99ad]">{!res.ai ? `셀 수 있는 항목만 본 점수입니다. 발행 기준(${PASS_LINE}점)은 문장까지 읽는 AI 정밀 채점으로 판단하며, AI 채점은 이 점수보다 낮게 나올 수 있습니다.` : pass ? `${PASS_LINE}점 기준을 넘었습니다.` : `${PASS_LINE}점까지 ${Math.round((PASS_LINE - res.total) * 10) / 10}점 남았습니다.`}</p>
                     {res.rank !== undefined && <p className="mt-2 text-sm text-[#eef4fb]">검색 순위: <b>{res.rank ? `${res.rank}위` : "100위 밖"}</b> <span className="text-[#8a99ad]">({res.keyword})</span></p>}
                     {pre && <p className="mt-2 text-sm text-[#eef4fb]">발행 전 {pre.total}점 → 발행 후 {res.total}점 <b style={{ color: res.total >= pre.total ? C.good : C.bad }}>({res.total >= pre.total ? "+" : ""}{Math.round((res.total - pre.total) * 10) / 10})</b></p>}
                     {res.notes.map((n) => <p key={n} className="mt-2 text-xs text-[#fbbf24]">{n}</p>)}

@@ -32,6 +32,9 @@ const nextConfig: NextConfig = {
       return [
         { source: "/blog-check", destination: "/", permanent: true },
         { source: "/blog-check/:path*", destination: "/:path*", permanent: true },
+        // /legal 은 Aitory 의 법률 문서 도구다. 포스트핏에서는 약관으로 보낸다.
+        { source: "/legal", destination: "/terms", permanent: false },
+        { source: "/legal/:path*", destination: "/terms", permanent: false },
       ];
     }
     if (!SEND_AITORY_TO_POSTFIT) return [];
@@ -43,14 +46,14 @@ const nextConfig: NextConfig = {
   },
   async rewrites() {
     if (!POSTFIT) return [];
-    // 포스트핏에서는 블로그 진단 화면만 보여 준다. 로그인(/auth)·약관(/legal)·API 는 그대로 쓴다.
+    // 포스트핏에서는 블로그 진단 화면만 보여 준다. 로그인(/auth)·API 는 그대로 쓴다. 약관은 /terms, /privacy, /refund (blog-check 아래 화면).
     // beforeFiles 규칙은 맞는 것을 이어서 다 적용하므로, 이미 바꾼 주소(/blog-check…)는 둘째 규칙에서 빠지게 했다.
     return {
       beforeFiles: [
         // 브라우저가 기본으로 찾는 /favicon.ico 에도 포스트핏 로고를 준다
         { source: "/favicon.ico", destination: "/postfit/favicon.ico" },
         { source: "/", destination: "/blog-check" },
-        { source: "/:path((?!api/|_next/|auth|legal|blog-check|.*\\.[a-zA-Z0-9]+$).+)", destination: "/blog-check/:path" },
+        { source: "/:path((?!api/|_next/|auth|blog-check|.*\\.[a-zA-Z0-9]+$).+)", destination: "/blog-check/:path" },
       ],
       afterFiles: [],
       fallback: [],

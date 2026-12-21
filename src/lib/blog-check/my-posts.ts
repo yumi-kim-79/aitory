@@ -91,7 +91,7 @@ export async function scoreOldPosts(blogId: string, stored: StoredPost[], live: 
   let read = 0, failsInRow = 0;
   for (const p of todo) {
     try {
-      const auto = await scorePost(blogId, p.logNo, p.title);
+      const auto = await scorePost(blogId, p.logNo, p.title, p.auto?.topic || p.topic || "");
       await adminDb.collection("blogcheck_posts").doc(`${blogId}_${p.logNo}`).set(JSON.parse(JSON.stringify({ blogId, ...p, auto, seenAt: new Date().toISOString() })), { merge: true });
       read++; failsInRow = 0;
     } catch (e) {

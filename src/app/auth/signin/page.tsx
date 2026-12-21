@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useAuth } from "@/contexts/AuthContext";
 import { nextPath } from "@/lib/nextPath";
 import { authErrorMessage } from "@/lib/authErrors";
+import { IS_POSTFIT } from "@/lib/blog-check/site";
 
 export default function SigninPage() {
   const router = useRouter();
@@ -61,7 +62,7 @@ export default function SigninPage() {
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
           <h1 className="text-3xl font-bold text-slate-900 mb-2">로그인</h1>
-          <p className="text-slate-500">Aitory에 로그인하세요</p>
+          <p className="text-slate-500">{IS_POSTFIT ? "포스트핏에 로그인하세요" : "Aitory에 로그인하세요"}</p>
         </div>
 
         <div className="bg-white rounded-2xl shadow-lg border border-slate-200 p-8">

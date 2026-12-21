@@ -1,5 +1,6 @@
 import { AXES, AxisKey, FIRST_PERSON, HYPE_WORDS, ITEMS, LINE_CHARS, ORDER_WORDS, TITLE_SPECIAL, gradeOf } from "./rubric";
 import { parseDraft, ParsedDraft } from "./parse-draft";
+import { kindOf } from "./kinds";
 
 export interface DraftInput {
   title: string;
@@ -52,6 +53,10 @@ export interface RuleResult {
   metrics: RuleMetrics;
   sections: SectionSignal[];
   cleanText: string;
+  /** 채점에 쓴 글 종류 */
+  kind: string;
+  /** 이 글 종류에서는 보지 않아 뺀 항목 */
+  skip: string[];
 }
 
 export function sentencesOf(t: string): string[] {
@@ -72,6 +77,7 @@ const clip = (s: string, n = 110) => {
 /** 규칙 검사. Claude 호출 없이 코드로만 센다. */
 export function runRules(input: DraftInput): RuleResult {
   const { title, stage } = input;
+  const K = kindOf(input.kind);
   const kw = (input.keyword || "").trim();
   const P: ParsedDraft = parseDraft(input.body);
   const lines = P.text.split("\n");
@@ -132,34 +138,37 @@ export function runRules(input: DraftInput): RuleResult {
 
   const frac = <T,>(arr: T[], ok: (x: T) => boolean) => (arr.length ? arr.filter(ok).length / arr.length : 0);
   const hN = heads.length;
+  const [tFull, tHalf] = K.title, [pFull, pGood, pSome] = K.photos, [hMin, hMax] = K.heads;
+  // 글 종류에 따라 보지 않는 항목: 순서 표현(따라 하는 글만), 발행 전 초안 표시(표시를 쓰는 작업 방식만)
+  const skip = [...(K.order ? [] : ["order"]), ...(K.drafts || stage === "post" ? [] : ["drafts"])];
   const S: Record<string, number> = {
-    fpPerSec: 10 * frac(core, (s) => s.fpN >= 2),
-    photos: imgN >= 8 ? 5 : imgN >= 6 ? 4 : imgN >= 3 ? 2 : imgN >= 1 ? 1 : 0,
+    fpPerSec: 10 * frac(core, (s) => s.fpN >= K.fpMin),
+    photos: imgN >= pFull ? 5 : imgN >= pGood ? 4 : imgN >= pSome ? 2 : imgN >= 1 ? 1 : 0,
     drafts: stage === "post" ? (P.marks.all.length ? 0 : 5) : expMarks >= 3 && expMarks <= 4 ? 5 : expMarks <= 6 ? 3 : 1,
     factsRule: 5 * frac(core, (s) => s.facts >= 1),
     summary: (hasSummary ? 2 : 0) + (hasEnd ? 2 : 0),
-    structure: (paras.length ? 2 * (1 - longParas.length / paras.length) : 2) + (hN >= 4 && hN <= 6 ? 2 : hN === 3 || hN === 7 ? 1 : 0),
+    structure: (paras.length ? 2 * (1 - longParas.length / paras.length) : 2) + (hN >= hMin && hN <= hMax ? 2 : hN === hMin - 1 || hN === hMax + 1 ? 1 : 0),
     order: 6 * frac(core, (s) => s.ord >= 2),
     hype: Math.max(0, 3 - hype.length),
-    tLen: tLen <= 20 ? 4 : tLen <= 25 ? 2 : 0,
+    tLen: tLen <= tFull ? 4 : tLen <= tHalf ? 2 : 0,
     tChar: Math.max(0, 3 - tBad.length * 1.5),
     tKw: kw ? (tKwExact ? 3 : tKwLoose ? 2 : 0) : 3,
   };
 
   const F: Finding[] = [];
   const add = (f: Omit<Finding, "by">) => F.push({ ...f, by: "rule" });
-  if (tLen > 20) add({ axis: "title", reason: `제목이 공백 포함 ${tLen}자입니다. 20자 이내로 줄이세요.`, quote: title });
+  if (tLen > tFull) add({ axis: "title", reason: `제목이 공백 포함 ${tLen}자입니다. ${tFull}자 이내로 줄이세요.`, quote: title });
   if (tBad.length) add({ axis: "title", reason: `제목에 특수문자 ${tBad.map((c) => `"${c}"`).join(" ")}가 있습니다. 고유 명칭의 기호가 아니면 빼세요.`, quote: title });
   if (kw && !tKwExact) add({ axis: "title", reason: `목표 검색어 "${kw}"가 제목 맨 앞에 그대로 있지 않습니다.`, quote: title });
-  core.filter((s) => s.fpN < 2).forEach((s) => add({ axis: "experience", reason: `"${s.head}" 소제목에 1인칭 문장이 ${s.fpN}개뿐입니다(기준 2개).`, quote: s.first, ask: "이 단계를 실제로 했을 때 어떤 화면을 봤고, 무엇을 눌러 무엇을 확인했나요? 겪은 그대로 한두 문장 넣어 보세요." }));
-  core.filter((s) => s.facts < 1).forEach((s) => add({ axis: "expertise", reason: `"${s.head}" 소제목에 숫자, 날짜, 버전, 메뉴 경로 같은 구체 사실이 없습니다.`, quote: s.first }));
-  core.filter((s) => s.ord < 2).forEach((s) => add({ axis: "readability", reason: `"${s.head}" 소제목에 순서 표현(먼저, 그다음, 이어서, 마지막으로)이 ${s.ord}개입니다.`, quote: s.first }));
+  core.filter((s) => s.fpN < K.fpMin).forEach((s) => add({ axis: "experience", reason: `"${s.head}" 소제목에 1인칭 문장이 ${s.fpN}개뿐입니다(기준 ${K.fpMin}개).`, quote: s.first, ask: K.fpAsk }));
+  core.filter((s) => s.facts < 1).forEach((s) => add({ axis: "expertise", reason: `"${s.head}" 소제목에 ${K.facts} 같은 구체 사실이 없습니다.`, quote: s.first }));
+  if (K.order) core.filter((s) => s.ord < 2).forEach((s) => add({ axis: "readability", reason: `"${s.head}" 소제목에 순서 표현(먼저, 그다음, 이어서, 마지막으로)이 ${s.ord}개입니다.`, quote: s.first }));
   longParas.slice(0, 5).forEach((p) => add({ axis: "readability", reason: `3줄을 넘는 문단입니다(약 ${pLines(p)}줄). 두 문단으로 나누세요.`, quote: clip(p) }));
   hype.forEach((h) => add({ axis: "accuracy", reason: `과장 표현 "${h.w}"이 있습니다.`, quote: h.s }));
   if (!hasSummary) add({ axis: "readability", reason: "글 앞부분에 3줄 요약이 없습니다." });
   if (!hasEnd) add({ axis: "readability", reason: "글 끝에 정리 단락이 없습니다." });
-  if (hN < 4 || hN > 6) add({ axis: "readability", reason: `소제목이 ${hN}개입니다. 4~6개가 읽기 좋습니다.` });
-  if (imgN < 6) add({ axis: "experience", reason: `사진·캡처가 ${imgN}장입니다. 10장 안팎을 권장하고 6장 미만은 감점됩니다.` });
+  if (hN < hMin || hN > hMax) add({ axis: "readability", reason: `소제목이 ${hN}개입니다. ${hMin}~${hMax}개가 읽기 좋습니다.` });
+  if (imgN < pGood) add({ axis: "experience", reason: `사진·캡처가 ${imgN}장입니다. ${K.label} 글은 ${pFull}장 이상을 권장하고 ${pGood}장 미만은 감점됩니다.` });
   if (stage === "post") P.marks.all.forEach((m) => add({ axis: "experience", reason: "지우지 않고 발행한 표시가 있습니다.", quote: m }));
 
   return {
@@ -167,6 +176,8 @@ export function runRules(input: DraftInput): RuleResult {
     findings: F,
     sections: secs,
     cleanText: P.text,
+    kind: K.label,
+    skip,
     metrics: {
       chars, heads: hN, headGuess, paras: paras.length, longParas: longParas.length, imgN, expMarks,
       imgMarks: P.marks.img.length, leftMarks: P.marks.all.length,
@@ -193,11 +204,14 @@ export function summarize(rule: RuleResult, aiScores: Record<string, number> | n
     if (it.by === "rule") got = rule.scores[it.id] ?? 0;
     else if (aiScores && aiScores[it.id] != null) got = (max * Math.max(0, Math.min(10, Number(aiScores[it.id]) || 0))) / 10;
     return { id: it.id, axis: it.axis, label: it.label, by: it.by, max, got };
-  }).filter((it) => it.max > 0);
+  }).filter((it) => it.max > 0 && !rule.skip.includes(it.id));
   const axes = {} as Record<AxisKey, number>;
   for (const a of AXES) {
     const its = items.filter((i) => i.axis === a.key);
-    if (aiScores) axes[a.key] = its.reduce((s, i) => s + (i.got || 0), 0);
+    // 이 글 종류에서 뺀 항목이 있는 축은 남은 항목의 비율로 축 만점에 맞춘다
+    const cut = ITEMS.some((it) => it.axis === a.key && rule.skip.includes(it.id));
+    const allMax = its.reduce((s, i) => s + i.max, 0);
+    if (aiScores) axes[a.key] = cut ? (allMax ? (its.reduce((s, i) => s + (i.got || 0), 0) / allMax) * a.max : 0) : its.reduce((s, i) => s + (i.got || 0), 0);
     else {
       const r = its.filter((i) => i.by === "rule");
       const rMax = r.reduce((s, i) => s + i.max, 0);

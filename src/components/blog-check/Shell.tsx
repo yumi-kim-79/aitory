@@ -6,6 +6,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { AccessContext, AccessInfo, Bar, btnCls, btnGhostCls, Gauge, Skeleton, useApi } from "@/components/blog-check/ui";
 import { BcLink, useBcPathname } from "@/components/blog-check/site";
 import { planLabel } from "@/lib/blog-check/plans";
+import { bizLines, LEGAL_DOCS } from "@/lib/blog-check/legal-docs";
 
 interface Item { href: string; label: string }
 // 메뉴는 하는 일에 따라 다섯 묶음으로 나눈다. 위 줄에서 묶음을, 아래 줄에서 그 안의 화면을 고른다.
@@ -108,8 +109,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   }, [loading, uid]);
   const kakao = process.env.NEXT_PUBLIC_BLOGCHECK_KAKAO_URL || "https://pf.kakao.com/_SqLmX/chat";
 
-  // 가이드 글과 요금제 안내는 로그인 없이 누구나 읽는다
-  const open = pathname.startsWith("/blog-check/guide") || pathname.startsWith("/blog-check/plan");
+  // 가이드 글, 요금제 안내, 약관 문서는 로그인 없이 누구나 읽는다
+  const open = ["guide", "plan", ...LEGAL_DOCS.map((d) => d.slug)].some((p) => pathname === `/blog-check/${p}` || pathname.startsWith(`/blog-check/${p}/`));
   const plan = acc?.access && !acc.admin ? acc.plan : null;
   const groups = acc?.admin ? GROUPS.map((g) => (g.label === "안내" ? { ...g, items: [...g.items, { href: "/blog-check/beta", label: "베타 사용자" }] } : g)) : GROUPS;
   const cur = groups.find((g) => g.items.some((m) => isOn(pathname, m.href)));
@@ -179,6 +180,16 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         </div>
       )}
       <AccessContext.Provider value={acc || { access: false, admin: false }}>{body}</AccessContext.Provider>
+      <footer id="pf-footer" className="mt-16 border-t border-[rgba(138,153,173,0.14)] pt-6 text-xs leading-relaxed text-[#8a99ad]">
+        <nav aria-label="약관과 안내" className="flex flex-wrap gap-x-5 gap-y-1.5">
+          {LEGAL_DOCS.map((d) => <BcLink key={d.slug} href={`/blog-check/${d.slug}`} className={`hover:text-[#eef4fb] ${d.slug === "privacy" ? "font-bold text-[#c8d3e0]" : ""}`}>{d.title}</BcLink>)}
+          <BcLink href="/blog-check/plan" className="hover:text-[#eef4fb]">요금제</BcLink>
+          <BcLink href="/blog-check/guide" className="hover:text-[#eef4fb]">가이드</BcLink>
+          {kakao && <a href={kakao} target="_blank" rel="noopener noreferrer" className="hover:text-[#eef4fb]">문의</a>}
+        </nav>
+        <p className="mt-3">{bizLines().join(" · ")}</p>
+        <p className="mt-1">포스트핏의 점수는 네이버 공식 점수가 아닌 참고 값이며, 포스트핏은 네이버와 관계없는 독립 서비스입니다.</p>
+      </footer>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import KindSelect, { useRememberedKind } from "@/components/blog-check/KindSelect";
 import { BcLink as Link } from "@/components/blog-check/site";
 import { useEffect, useState } from "react";
 import { btnCls, btnGhostCls, C, Card, Empty, inputCls, scoreColor, useApi, PageHead } from "@/components/blog-check/ui";
@@ -209,6 +210,7 @@ function Compose({ keyword }: { keyword: string }) {
   const [kw, setKw] = useState("");
   const [memo, setMemo] = useState("");
   const [kind, setKind] = useState("사용법");
+  useRememberedKind(kind, setKind);
   const [res, setRes] = useState<WriteResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -231,7 +233,7 @@ function Compose({ keyword }: { keyword: string }) {
         <form className="mt-3 space-y-2" onSubmit={(e) => { e.preventDefault(); run(); }}>
           <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_auto]">
             <input id="compose-kw" className={inputCls} value={kw} onChange={(e) => setKw(e.target.value)} placeholder="쓸 글의 검색어 예: 아이폰 배터리 교체 비용" aria-label="쓸 글의 검색어" />
-            <select id="compose-kind" className={inputCls + " md:!w-40"} value={kind} onChange={(e) => setKind(e.target.value)} aria-label="글 종류">{["사용법", "사고·소식", "AI·비교", "개발 사례"].map((k) => <option key={k}>{k}</option>)}</select>
+            <KindSelect id="compose-kind" className="md:!w-44" value={kind} onChange={setKind} />
           </div>
           <textarea id="compose-memo" rows={6} className={inputCls} value={memo} onChange={(e) => setMemo(e.target.value)} placeholder={"직접 해 본 일과 알고 있는 사실을 적어 주세요. 문장이 아니어도 됩니다.\n예: 12월 10일 공식 서비스센터 방문, 예약은 앱에서, 대기 40분, 비용 14만 9천 원, 교체 뒤 최대 용량 100%"} aria-label="내 경험 메모" />
           <button id="compose-run" className={btnCls} disabled={busy || !kw.trim() || memo.trim().length < 50}>{busy ? "쓰는 중 (30초~1분)" : "초안 쓰기"}</button>
