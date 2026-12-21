@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useAuth } from "@/contexts/AuthContext";
 import { nextPath } from "@/lib/nextPath";
 import { authErrorMessage } from "@/lib/authErrors";
+import { AuthBrand } from "@/components/blog-check/AuthBrand";
 import { IS_POSTFIT } from "@/lib/blog-check/site";
 
 export default function SignupPage() {
@@ -59,7 +60,8 @@ export default function SignupPage() {
   };
 
   return (
-    <div className="flex flex-col flex-1 items-center justify-center px-4 py-16">
+    <div className="flex flex-col flex-1 items-center justify-center px-4 py-16 lg:flex-row lg:gap-20">
+      {IS_POSTFIT && <AuthBrand />}
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
           <h1 className="text-3xl font-bold text-slate-900 mb-2">회원가입</h1>

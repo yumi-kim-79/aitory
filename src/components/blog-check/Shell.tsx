@@ -38,7 +38,7 @@ function Intro() {
   return (
     <div id="bc-intro" className="mx-auto max-w-5xl py-10 sm:py-14">
       <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,380px)]">
-        <div>
+        <div className="pf-rise">
           <p className="text-sm font-semibold text-[#22d3ee]">네이버 블로그 진단</p>
           <h1 className="mt-2 text-3xl font-bold leading-tight text-[#eef4fb] sm:text-[42px]">올리기 전에 점검하고,<br />올린 뒤에 확인하세요</h1>
           <p className="mt-4 max-w-xl text-[15px] leading-relaxed text-[#8a99ad]">블로그와 글을 같은 기준으로 채점해 점수와 고칠 곳을 알려 줍니다. 분석과 추천은 기간 제한 없이 무료입니다.</p>
@@ -49,7 +49,7 @@ function Intro() {
           </div>
         </div>
         {/* 결과 화면이 어떻게 생겼는지 보여 주는 예시 그림. 실제 블로그의 점수가 아니다. */}
-        <figure className="rounded-3xl border border-[rgba(138,153,173,0.2)] bg-[#131b28] p-6 shadow-xl" aria-label="글 진단 결과 예시">
+        <figure className="pf-rise-2 rounded-3xl border border-[rgba(138,153,173,0.2)] bg-[#131b28] p-6 shadow-xl" aria-label="글 진단 결과 예시">
           <figcaption className="flex items-center justify-between text-sm font-bold text-[#c8d3e0]">글 진단 결과<span className="rounded-md bg-[rgba(138,153,173,0.14)] px-2 py-0.5 text-[11px] font-medium text-[#8a99ad]">예시</span></figcaption>
           <div className="mx-auto mt-2 max-w-[240px]"><Gauge value={92} grade="A" /></div>
           <div className="mt-2">
@@ -60,7 +60,7 @@ function Intro() {
           <p className="mt-3 rounded-xl bg-[#0f1620] px-3.5 py-2.5 text-[13px] leading-relaxed text-[#c8d3e0]"><b className="text-[#fbbf24]">먼저 고칠 곳</b> · 제목에 검색어를 앞쪽에 두고 28자 안으로 줄여 보세요.</p>
         </figure>
       </div>
-      <ul className="mt-12 grid gap-4 sm:grid-cols-3">
+      <ul className="pf-rise-3 mt-12 grid gap-4 sm:grid-cols-3">
         {INTRO.map((it) => (
           <li key={it.label} className="rounded-2xl border border-[rgba(138,153,173,0.18)] bg-[#131b28] p-5">
             <h2 className="text-[15px] font-bold text-[#eef4fb]">{it.label}</h2>

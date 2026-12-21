@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Space_Grotesk, Noto_Sans_KR } from "next/font/google";
 import "./globals.css";
 import Header from "@/components/Header";
+import { Splash } from "@/components/blog-check/Splash";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { IS_POSTFIT, POSTFIT_URL } from "@/lib/blog-check/site";
 
@@ -56,6 +57,7 @@ export default function RootLayout({
         <meta name="theme-color" content="#0a0e14" />
       </head>
       <body className="min-h-full flex flex-col">
+        {IS_POSTFIT && <Splash />}
         <AuthProvider>
           <Header />
           {children}

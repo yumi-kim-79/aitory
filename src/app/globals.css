@@ -97,3 +97,39 @@ input:focus, textarea:focus, select:focus {
 .pf-wait-skel { display: none; }
 html[data-pf-in] .pf-wait-skel { display: block; }
 html[data-pf-in] .pf-wait-intro { display: none; }
+
+/* ---------- 포스트핏 시작 화면(components/blog-check/Splash.tsx): 로고가 그려진 뒤 스스로 사라진다 ---------- */
+.pf-splash {
+  position: fixed; inset: 0; z-index: 100;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: var(--bg);
+  animation: pf-splash-out 0.45s ease 1.45s forwards;
+}
+html[data-pf-splash="off"] .pf-splash { display: none; }
+.pf-splash-glow {
+  position: absolute; width: 520px; height: 520px; max-width: 90vw; border-radius: 50%;
+  background: radial-gradient(circle, rgba(34, 211, 238, 0.22), transparent 65%);
+  animation: pf-splash-glow 1.4s ease-out both;
+}
+.pf-splash-mark { position: relative; animation: pf-splash-pop 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.3) both; }
+.pf-splash-doc { stroke-dasharray: 100; stroke-dashoffset: 100; animation: pf-splash-draw 0.55s ease-out 0.25s forwards; }
+.pf-splash-check { stroke-dasharray: 100; stroke-dashoffset: 100; animation: pf-splash-draw 0.35s ease-out 0.75s forwards; }
+.pf-splash-name {
+  position: relative; margin-top: 20px; font-family: var(--font-display); font-size: 30px; font-weight: 900; letter-spacing: -0.03em; color: var(--ink);
+  animation: pf-rise 0.45s ease-out 0.55s both;
+}
+.pf-splash-tag { position: relative; margin-top: 8px; font-size: 14px; color: var(--ink-dim); animation: pf-rise 0.45s ease-out 0.8s both; }
+@keyframes pf-splash-out { to { opacity: 0; visibility: hidden; pointer-events: none; } }
+@keyframes pf-splash-pop { from { opacity: 0; transform: scale(0.7); } to { opacity: 1; transform: scale(1); } }
+@keyframes pf-splash-draw { to { stroke-dashoffset: 0; } }
+@keyframes pf-splash-glow { from { opacity: 0; transform: scale(0.6); } to { opacity: 1; transform: scale(1); } }
+@keyframes pf-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+/* 첫 화면 소개가 차례로 떠오른다 */
+.pf-rise { animation: pf-rise 0.55s ease-out both; }
+.pf-rise-2 { animation: pf-rise 0.55s ease-out 0.12s both; }
+.pf-rise-3 { animation: pf-rise 0.6s ease-out 0.24s both; }
+/* 움직임을 줄이도록 설정한 사람에게는 시작 화면과 움직임을 보여 주지 않는다 */
+@media (prefers-reduced-motion: reduce) {
+  .pf-splash { display: none; }
+  .pf-rise, .pf-rise-2, .pf-rise-3 { animation: none; }
+}
