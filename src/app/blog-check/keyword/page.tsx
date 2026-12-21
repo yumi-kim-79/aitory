@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { btnCls, Card, Empty, inputCls, useApi, C, PageHead, panelCls, QuotaLeft } from "@/components/blog-check/ui";
 import type { KeywordDetail, KeywordGap } from "@/lib/blog-check/naver";
+import MyRecommend from "@/components/blog-check/Recommend";
 
 type Row = KeywordGap | { keyword: string; error: string };
 const verdictColor = (v: string) => (v.startsWith("1순위") ? C.good : v.startsWith("경쟁") ? C.bad : v.startsWith("빈틈") ? C.cyan : C.dim);
@@ -129,6 +130,10 @@ export default function KeywordPage() {
       <p className="mt-2 px-1 text-xs text-[#8a99ad]"><QuotaLeft kind="keyword" /></p>
       {error && <p className="mt-3 rounded-xl bg-[rgba(251,113,133,0.12)] px-4 py-3 text-sm text-[#fb7185]">{error}</p>}
       <div className="mt-6 space-y-5">
+        <MyRecommend keywordLink={false} actions={[
+          { label: "분석 칸에 넣기", run: (k) => { setText((t) => (t.split("\n").map((x) => x.trim()).includes(k) ? t : [...t.split("\n").map((x) => x.trim()).filter(Boolean), k].slice(-10).join("\n"))); document.getElementById("kw-list")?.scrollIntoView({ behavior: "smooth", block: "center" }); } },
+          { label: "자세히 보기", run: pick },
+        ]} />
         {dBusy && <p className="text-sm text-[#8a99ad]">{dBusy} 자세히 보는 중…</p>}
         {detail && <div id="kw-detail" className="scroll-mt-20"><Detail d={detail} onPick={pick} /></div>}
         <Card title="결과">{rows.length ? <Table rows={rows} onPick={pick} /> : <Empty>검색어를 넣고 분석하면 판정이 나옵니다.</Empty>}

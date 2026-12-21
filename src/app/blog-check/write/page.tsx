@@ -1,90 +1,17 @@
 "use client";
 
 import KindSelect, { useRememberedKind } from "@/components/blog-check/KindSelect";
-import { BcLink as Link } from "@/components/blog-check/site";
-import { useEffect, useState } from "react";
-import { btnCls, btnGhostCls, C, Card, Empty, inputCls, scoreColor, useApi, PageHead } from "@/components/blog-check/ui";
-import { errBox, noteBox, useMyBlog } from "@/components/blog-check/my-blog";
-import type { Idea, RivalResult, TitleResult } from "@/lib/blog-check/write-prep";
+import { useState } from "react";
+import { btnCls, C, Card, inputCls, scoreColor, useApi, PageHead } from "@/components/blog-check/ui";
+import { errBox, noteBox } from "@/components/blog-check/my-blog";
+import type { RivalResult, TitleResult } from "@/lib/blog-check/write-prep";
+import MyRecommend from "@/components/blog-check/Recommend";
 import { PlanTag, UpgradeHint, usePlan, WriteResultView } from "@/components/blog-check/plan-ui";
 import type { WriteResult } from "@/lib/blog-check/ai-write";
 
 const num = (n: number | null | undefined) => (n == null ? "–" : n.toLocaleString());
 const th = "px-2 py-2 text-right font-medium";
 const td = "px-2 py-2.5 text-right tabular-nums";
-
-function Ideas({ onTitle }: { onTitle: (keyword: string) => void }) {
-  const api = useApi();
-  const my = useMyBlog();
-  const [seeds, setSeeds] = useState("");
-  const [found, setFound] = useState<number | null>(null);
-  const [ideas, setIdeas] = useState<Idea[] | null>(null);
-  const [notes, setNotes] = useState<string[]>([]);
-  const [busy, setBusy] = useState("");
-  const [error, setError] = useState("");
-
-  const call = async (body: Record<string, unknown>) => {
-    const r = await api("/api/blog-check/ideas", { body });
-    const j = await r.json();
-    if (!r.ok) throw new Error(j.error || "글감을 찾지 못했습니다.");
-    return j;
-  };
-  const readSeeds = async (blog: string) => {
-    setBusy("seed"); setError("");
-    try { const j = await call({ blog }); setFound(j.titles); if (j.seeds?.length) setSeeds(j.seeds.slice(0, 3).join(", ")); }
-    catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setBusy(""); }
-  };
-  const ready = my.loaded, firstBlog = my.loaded ? my.blog : "";
-  useEffect(() => { if (ready && firstBlog) readSeeds(firstBlog); }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [mode, setMode] = useState<"trend" | "gap">("trend");
-  const run = async (m: "trend" | "gap" = "trend") => {
-    setBusy(m === "gap" ? "gap" : "run"); setError("");
-    try { const j = await call({ blog: my.blog, mode: m, seeds: seeds.split(/[,\n]/).map((s) => s.trim()).filter(Boolean) }); setIdeas(j.ideas); setNotes(j.notes || []); setMode(m); }
-    catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setBusy(""); }
-  };
-
-  return (
-    <Card title={ideas && mode === "gap" ? "경쟁이 적은 검색어 5개" : "이번 주 쓸 만한 글감 5개"}>
-      <p className="text-[13px] leading-relaxed text-[#c8d3e0]">내 블로그가 다루는 주제의 연관 검색어 중에서, 아직 쓰지 않았고 요즘 검색이 오르는 것을 골라 드립니다.</p>
-      <div className="mt-3 grid gap-2 md:grid-cols-[minmax(0,1fr)_auto]">
-        <input id="idea-blog" className={inputCls} value={my.blog} onChange={(e) => my.setBlog(e.target.value)} placeholder="내 블로그 아이디 또는 주소" aria-label="내 블로그 아이디 또는 주소" />
-        <button type="button" className={btnGhostCls} disabled={!!busy || !my.blog.trim()} onClick={() => readSeeds(my.blog)}>{busy === "seed" ? "읽는 중" : "내 글에서 주제 뽑기"}</button>
-      </div>
-      <form className="mt-2 grid gap-2 md:grid-cols-[minmax(0,1fr)_auto]" onSubmit={(e) => { e.preventDefault(); run(); }}>
-        <input id="idea-seeds" className={inputCls} value={seeds} onChange={(e) => setSeeds(e.target.value)} placeholder="내 주제 낱말 (쉼표로 구분, 최대 3개) 예: 아이폰, 챗GPT, 엑셀" aria-label="내 주제 낱말" />
-        <div className="flex flex-wrap gap-2">
-          <button id="idea-run" className={btnCls} disabled={!!busy || !seeds.trim()}>{busy === "run" ? "찾는 중" : "글감 찾기"}</button>
-          <button id="idea-gap" type="button" className={btnGhostCls + " !min-h-[44px]"} disabled={!!busy || !seeds.trim()} onClick={() => run("gap")}>{busy === "gap" ? "찾는 중" : "경쟁이 적은 검색어 추천받기"}</button>
-        </div>
-      </form>
-      {found != null && <p className="mt-2 text-xs text-[#56657a]">내 글 {found}편의 제목과 태그에서 자주 나온 낱말을 넣어 두었습니다. 내 블로그 주제에 맞게 고쳐 쓰세요. 이미 쓴 글과 겹치는 검색어는 빼고 찾습니다.</p>}
-      {error && <p className={errBox}>{error}</p>}
-      <div className="mt-4">
-        {!ideas ? <Empty>주제 낱말을 확인하고 글감 찾기를 누르세요. 20초쯤 걸립니다.</Empty> : !ideas.length ? <Empty>맞는 글감을 찾지 못했습니다. 주제 낱말을 바꿔 보세요.</Empty> : (
-          <ol className="space-y-3">{ideas.map((x, i) => (
-            <li key={x.keyword} className="rounded-xl bg-[#0f1620] px-4 py-3">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <span className="text-sm font-bold text-[#22d3ee]">{i + 1}</span>
-                <span className="text-[17px] font-bold text-[#eef4fb]">{x.keyword}</span>
-                {x.match30d != null && x.match30d <= 3 && <span className="rounded-md bg-[rgba(52,211,153,0.14)] px-2 py-0.5 text-xs font-bold text-[#34d399]">빈틈</span>}
-                {x.growth != null && Math.abs(x.growth) >= 10 && <span className="rounded-md px-2 py-0.5 text-xs font-bold" style={{ color: x.growth > 0 ? C.good : C.bad, background: `${x.growth > 0 ? C.good : C.bad}22` }}>{x.growth > 0 ? "+" : ""}{x.growth}%</span>}
-                <span className="text-xs text-[#56657a]">{x.seed}에서 나온 검색어</span>
-              </div>
-              <p className="mt-1 text-[13px] text-[#c8d3e0]">{x.why}</p>
-              {x.match30d == null && <p className="mt-1 text-xs text-[#8a99ad]">최근 30일 블로그 글 {num(x.monthlyPosts)}편{x.saturation != null ? ` · 포화율 ${x.saturation}%` : ""}</p>}
-              <div className="mt-2 flex flex-wrap gap-3 text-xs font-semibold">
-                <Link className="text-[#22d3ee] underline" href={`/blog-check/keyword?q=${encodeURIComponent(x.keyword)}`}>키워드 자세히 보기</Link>
-                <button type="button" className="text-[#22d3ee] underline" onClick={() => onTitle(x.keyword)}>이 검색어로 제목 비교</button>
-              </div>
-            </li>
-          ))}</ol>
-        )}
-      </div>
-      {notes.map((n) => <p key={n} className="mt-2 text-xs text-[#fbbf24]">{n}</p>)}
-      <p className="mt-3 text-xs text-[#56657a]">글감 찾기는 요즘 검색이 오르는 순서로, 경쟁이 적은 검색어 추천받기는 최근 30일 동안 같은 검색어를 제목에 쓴 글이 적은 순서로 고릅니다. 검색량은 네이버 검색광고의 월간 검색수입니다. 글을 대신 써 주지는 않습니다.</p>
-    </Card>
-  );
-}
 
 function Titles({ keyword }: { keyword: string }) {
   const api = useApi();
@@ -250,12 +177,15 @@ export default function WritePage() {
   const [kw, setKw] = useState("");
   return (
     <div>
-      <PageHead title="글쓰기 준비" desc="글을 쓰기 전에 무엇을 쓸지, 제목을 어떻게 달지, 상위 글은 어느 정도로 썼는지 확인합니다." />
+      <PageHead title="글쓰기 준비" desc="글을 쓰기 전에 내 블로그에 맞는 검색어와 글 주제를 추천받고, 제목과 상위 글을 견줘 봅니다." />
       <div className="mt-6 space-y-5">
-        <Ideas onTitle={(k) => { setKw(k); document.getElementById("write-titles")?.scrollIntoView({ behavior: "smooth" }); }} />
+        <MyRecommend actions={[
+          { label: "이 검색어로 제목 비교", run: (k) => { setKw(k); document.getElementById("write-titles")?.scrollIntoView({ behavior: "smooth" }); } },
+          { label: "AI 초안에 넣기", run: (k) => { setKw(k); document.getElementById("write-compose")?.scrollIntoView({ behavior: "smooth" }); } },
+        ]} />
         <div id="write-titles" className="scroll-mt-20"><Titles keyword={kw} /></div>
         <Rivals />
-        <Compose keyword={kw} />
+        <div id="write-compose" className="scroll-mt-20"><Compose keyword={kw} /></div>
       </div>
     </div>
   );
