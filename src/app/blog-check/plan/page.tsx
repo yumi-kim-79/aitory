@@ -3,14 +3,14 @@
 import Link from "next/link";
 import { useAuth } from "@/contexts/AuthContext";
 import { C, Card, useAccess, PageHead } from "@/components/blog-check/ui";
-import { FEATURE_GROUPS, Plan, PLAN_ORDER, planLabel, PLANS, QUOTA, QUOTA_KINDS, TRIAL_DAYS } from "@/lib/blog-check/plans";
+import { FEATURE_GROUPS, Plan, PLAN_ORDER, planLabel, PLANS, PREMIUM_COVERS, PREMIUM_REVISES, QUOTA, QUOTA_KINDS, TRIAL_DAYS } from "@/lib/blog-check/plans";
 
 const COLOR: Record<Plan, string> = { free: C.dim, plus: C.cyan, pro: "#c4b5fd", ultra: "#fbbf24" };
 const POINTS: Record<Plan, string[]> = {
   free: ["블로그 분석 하루 3회, 글 진단 규칙 점수 무제한", "AI 정밀 채점 하루 2회", "키워드·트렌드·글감·제목·경쟁 글 비교", "메이트 명단·메이트 준비도 점수", "발행 캘린더, 노출 확인, 검색 순위 추적", "일별 기록 최근 30일, 주간 리포트 메일"],
   plus: ["무료의 모든 기능", "AI 정밀 채점 하루 10회", "AI 수정 완성본 월 30건", "블로그 분석 하루 30회", "일별 기록·추이 최근 1년", "손볼 예전 글 전체 목록"],
   pro: ["플러스의 모든 기능", "AI 초안 쓰기 월 30건", "AI 이미지 만들기 월 25장", "AI 수정 완성본 월 60건", "AI 정밀 채점 하루 15회, 블로그 분석 하루 100회", "일별 기록 전체 기간", "기록 CSV 내려받기"],
-  ultra: ["프로의 모든 기능", "AI 이미지 만들기 월 50장 (프로의 두 배)", "AI 초안 쓰기 월 50건", "AI 수정 완성본 월 80건", "AI 정밀 채점 하루 20회", "글마다 이미지를 넉넉히 쓰는 분께"],
+  ultra: ["프로의 모든 기능", `고급 글 만들기 월 ${QUOTA.premium.limits.ultra}건: 메모 예시를 고르면 더 좋은 AI가 긴 글을 씁니다`, `글마다 주제에 맞는 표지 만들기 (다시 만들기 ${PREMIUM_COVERS - 1}번)`, `글마다 고쳐 달라고 하기 ${PREMIUM_REVISES}번`, "AI 이미지 월 50장, AI 초안 월 50건", "AI 수정 완성본 월 80건, AI 정밀 채점 하루 20회"],
 };
 /** 처음 유료로 넘어갈 때 권하는 요금제 */
 const PICK: Plan = "plus";
@@ -70,7 +70,7 @@ export default function PlanPage() {
               {p === "free" ? (
                 user ? <p className="text-xs text-[#56657a]">가입하면 바로 쓸 수 있습니다.</p> : <Link href="/auth/signin" className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl border border-[rgba(138,153,173,0.28)] px-5 text-[15px] font-bold text-[#eef4fb] hover:border-[#22d3ee]">무료로 시작하기</Link>
               ) : open ? (
-                <p className="rounded-xl bg-[#0f1620] px-3.5 py-2.5 text-xs leading-relaxed text-[#8a99ad]">{p === "ultra" ? "체험과 공개 기간에는 프로 한도까지 쓸 수 있습니다. 울트라 한도는 신청한 뒤 적용됩니다." : user ? "공개 기간에는 이 요금제의 기능을 모두 무료로 쓸 수 있습니다." : `가입하면 ${TRIAL_DAYS}일 동안 이 요금제의 기능을 모두 써 볼 수 있습니다. 카드는 필요 없습니다.`}</p>
+                <p className="rounded-xl bg-[#0f1620] px-3.5 py-2.5 text-xs leading-relaxed text-[#8a99ad]">{p === "ultra" ? "체험 기간에는 프로 한도까지 쓸 수 있습니다. 고급 글 만들기와 울트라 한도는 신청한 뒤 적용됩니다(공개 기간에는 고급 글을 월 1건 써 볼 수 있습니다)." : user ? "공개 기간에는 이 요금제의 기능을 모두 무료로 쓸 수 있습니다." : `가입하면 ${TRIAL_DAYS}일 동안 이 요금제의 기능을 모두 써 볼 수 있습니다. 카드는 필요 없습니다.`}</p>
               ) : mine === p && st?.source === "paid" ? (
                 <p className="text-xs text-[#56657a]">{st.until}까지 사용 중입니다. 연장은 카카오톡 채널로 신청해 주세요.</p>
               ) : (

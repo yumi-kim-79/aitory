@@ -100,6 +100,21 @@ export async function giveBackQuota(a: Access, kind: QuotaKind, n = 1) {
   try { await quotaRef(a.userId, kind).set({ [kind]: FieldValue.increment(-n) }, { merge: true }); } catch { /* 되돌리지 못해도 넘어간다 */ }
 }
 
+/**
+ * 요금제 표에 따로 나오지 않는 보조 횟수(예: 고급 글의 메모 예시)를 한국 달 기준으로 센다.
+ * 한도 안이면 횟수를 올리고 true, 넘었으면 false. 관리자는 제한이 없다.
+ */
+export async function takeMonthlyExtra(a: Access, field: string, limit: number): Promise<boolean> {
+  if (a.admin) return true;
+  try {
+    const ref = quotaRef(a.userId, "rewrite");
+    const used = Number((await ref.get()).data()?.[field]) || 0;
+    if (used >= limit) return false;
+    await ref.set({ uid: a.userId, date: day_("month"), [field]: FieldValue.increment(1) }, { merge: true });
+  } catch (e) { console.error("[blog-check] 보조 한도 확인 실패:", e instanceof Error ? e.message : e); }
+  return true;
+}
+
 export async function quotaUsed(a: Pick<Access, "userId">): Promise<Record<QuotaKind, number>> {
   const out = Object.fromEntries(QUOTA_KINDS.map((k) => [k, 0])) as Record<QuotaKind, number>;
   try {

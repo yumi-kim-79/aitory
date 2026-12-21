@@ -13,10 +13,26 @@ export const PLANS: Record<Plan, { name: string; price: number; tagline: string 
   free: { name: "무료", price: 0, tagline: "분석과 추천은 기간 제한 없이 무료" },
   plus: { name: "플러스", price: 9900, tagline: "AI 채점을 넉넉하게, 고친 완성본까지" },
   pro: { name: "프로", price: 19900, tagline: "AI 초안 쓰기와 AI 이미지, 전체 기록" },
-  ultra: { name: "울트라", price: 24900, tagline: "이미지 두 배, 채점·완성본·초안도 더 많이" },
+  ultra: { name: "울트라", price: 39900, tagline: "더 좋은 AI가 쓰는 고급 글과 주제 맞춤 표지" },
 };
 
-export type QuotaKind = "blog" | "ai" | "keyword" | "trend" | "missing" | "rewrite" | "compose" | "image";
+// 울트라의 "고급 글 만들기" 한 건에 들어 있는 것(한 건 = 메모 예시 → 글 → 글 수정 → 표지).
+/** 글 한 건을 고쳐 달라고 할 수 있는 횟수 */
+export const PREMIUM_REVISES = 2;
+/** 표지 배경을 만들 수 있는 횟수(처음 1장 + 다시 만들기 2번). 제목 글자·색·배치는 횟수와 상관없이 바꾼다. */
+export const PREMIUM_COVERS = 3;
+/** 글 한 건마다 메모 예시를 받을 수 있는 횟수. 한 달에 (월 한도 × 이 값)번까지. */
+export const PREMIUM_MEMO_PER = 2;
+// 가격 근거(2026-12-22 확인한 단가, 1달러 1,450원으로 계산):
+//   글·수정은 Claude Opus 5.6(입력 100만 토큰 $4, 출력 $20), 메모 예시는 Claude Sonnet 5.6($2 / $10), 표지는 gemini-3.1-flash-image 1K 한 장 $0.067.
+//   실제로 재 본 값(2026-12-22, 한 번): 메모 예시 16원, 글 186원, 수정 한 번 209원, 표지 한 장 97원.
+//   한 건을 끝까지 쓰면(메모 예시 2번, 글 1번, 수정 2번, 표지 3장) 930원쯤. 여유를 두어 1,060원으로 잡는다. 출력 한도까지 차는 가장 나쁜 경우는 1,900원쯤.
+//   울트라의 다른 한도(이미지 50장, 채점, 완성본, 초안)를 다 쓰면 7,640원쯤.
+//   39,900원에서 부가세 10%와 결제 수수료 3.5%를 빼면 34,876원. 마진 40%를 지키려면 원가가 20,926원 이하여야 한다.
+//   월 12건을 다 써도 12 × 1,060 + 7,640 = 20,360원(마진 41.6%), 가장 나쁜 경우에도 30,440원으로 손해는 나지 않는다.
+//   가격이나 모델을 바꾸면 이 계산부터 다시 한다.
+
+export type QuotaKind = "blog" | "ai" | "keyword" | "trend" | "missing" | "rewrite" | "compose" | "image" | "premium";
 export interface QuotaRule { label: string; period: "day" | "month"; limits: Record<Plan, number>; /** 네이버 API 기반: 요금제와 상관없이 같은 한도 */ api?: boolean }
 
 export const QUOTA: Record<QuotaKind, QuotaRule> = {
@@ -25,6 +41,7 @@ export const QUOTA: Record<QuotaKind, QuotaRule> = {
   rewrite: { label: "AI 수정 완성본", period: "month", limits: { free: 0, plus: 30, pro: 60, ultra: 80 } },
   compose: { label: "AI 초안 쓰기", period: "month", limits: { free: 0, plus: 0, pro: 30, ultra: 50 } },
   image: { label: "AI 이미지 만들기", period: "month", limits: { free: 0, plus: 0, pro: 25, ultra: 50 } },
+  premium: { label: "고급 글 만들기", period: "month", limits: { free: 0, plus: 0, pro: 0, ultra: 12 } },
   keyword: { label: "키워드 조회", period: "day", limits: { free: 30, plus: 30, pro: 30, ultra: 30 }, api: true },
   trend: { label: "트렌드 조회", period: "day", limits: { free: 60, plus: 60, pro: 60, ultra: 60 }, api: true },
   missing: { label: "글 누락·노출 확인", period: "day", limits: { free: 5, plus: 5, pro: 5, ultra: 5 }, api: true },
@@ -32,7 +49,7 @@ export const QUOTA: Record<QuotaKind, QuotaRule> = {
 export const QUOTA_KINDS = Object.keys(QUOTA) as QuotaKind[];
 
 /** 유료 결제를 열기 전(베타·무료 공개 기간)에 모두에게 주는 한도. 기능은 전부 열려 있다. */
-export const OPEN_LIMITS: Record<QuotaKind, number> = { blog: 30, ai: 20, rewrite: 30, compose: 10, image: 10, keyword: 30, trend: 60, missing: 5 };
+export const OPEN_LIMITS: Record<QuotaKind, number> = { blog: 30, ai: 20, rewrite: 30, compose: 10, image: 10, premium: 1, keyword: 30, trend: 60, missing: 5 };
 
 /** 일별 기록(인용수·방문자·점수 추이)을 며칠 치까지 보여 주는지. null은 전체. */
 export const HISTORY_DAYS: Record<Plan, number | null> = { free: 30, plus: 365, pro: null, ultra: null };
@@ -61,8 +78,9 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
     rows: [
       quota("ai", "문장마다 깎인 이유와 고친 예시, 제목 대안"),
       quota("rewrite", "진단 결과를 반영해 글 전체를 다시 써서 내려받기"),
-      quota("compose", "검색어와 내 경험 메모로 초안 만들기"),
+      quota("compose", "추천 검색어만으로, 또는 내 경험 메모를 더해 초안 만들기"),
       quota("image", "초안·완성본의 이미지 자리에 넣을 정사각형 이미지를 AI로 만들기"),
+      quota("premium", `추천 검색어에 맞는 메모 예시를 고르면 더 좋은 AI가 긴 글을 쓰고, 주제에 맞는 표지까지. 글 수정 ${PREMIUM_REVISES}번, 표지 다시 만들기 ${PREMIUM_COVERS - 1}번 포함`),
     ],
   },
   {

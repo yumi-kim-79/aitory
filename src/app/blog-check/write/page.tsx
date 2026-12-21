@@ -6,6 +6,7 @@ import { btnCls, C, Card, inputCls, scoreColor, useApi, PageHead } from "@/compo
 import { errBox, noteBox } from "@/components/blog-check/my-blog";
 import type { RivalResult, TitleResult } from "@/lib/blog-check/write-prep";
 import MyRecommend from "@/components/blog-check/Recommend";
+import Premium from "@/components/blog-check/Premium";
 import { PlanTag, UpgradeHint, usePlan, WriteResultView } from "@/components/blog-check/plan-ui";
 import type { WriteResult } from "@/lib/blog-check/ai-write";
 
@@ -155,16 +156,16 @@ function Compose({ keyword }: { keyword: string }) {
   };
   return (
     <Card title={<>AI 초안 쓰기 <PlanTag need="pro" /></>}>
-      <p className="text-[13px] leading-relaxed text-[#c8d3e0]">검색어와 내가 직접 해 본 일을 메모로 적으면, 글 진단 기준에 맞춘 초안을 써 드립니다. 메모에 없는 경험은 지어내지 않고 채울 자리로 남깁니다. 분위기 사진은 AI 이미지로 만들 수 있고, 화면 캡처가 필요한 곳은 본문에 【캡처: …】로 표시해 드립니다.</p>
+      <p className="text-[13px] leading-relaxed text-[#c8d3e0]">검색어만 넣어도 글 진단 기준에 맞춘 초안을 써 드립니다. 내가 직접 해 본 일을 메모로 적으면 그 경험을 살려 더 좋은 글이 됩니다. 메모에 없는 경험은 지어내지 않고 【경험: 질문】으로 채울 자리를 남깁니다. 분위기 사진은 AI 이미지로 만들 수 있고, 화면 캡처가 필요한 곳은 본문에 【캡처: …】로 표시해 드립니다.</p>
       {!plan.can("pro") ? <div className="mt-3"><UpgradeHint need="pro" what="AI 초안 쓰기" /></div> : (
         <form className="mt-3 space-y-2" onSubmit={(e) => { e.preventDefault(); run(); }}>
           <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_auto]">
             <input id="compose-kw" className={inputCls} value={kw} onChange={(e) => setKw(e.target.value)} placeholder="쓸 글의 검색어 예: 아이폰 배터리 교체 비용" aria-label="쓸 글의 검색어" />
             <KindSelect id="compose-kind" className="md:!w-44" value={kind} onChange={setKind} />
           </div>
-          <textarea id="compose-memo" rows={6} className={inputCls} value={memo} onChange={(e) => setMemo(e.target.value)} placeholder={"직접 해 본 일과 알고 있는 사실을 적어 주세요. 문장이 아니어도 됩니다.\n예: 12월 10일 공식 서비스센터 방문, 예약은 앱에서, 대기 40분, 비용 14만 9천 원, 교체 뒤 최대 용량 100%"} aria-label="내 경험 메모" />
-          <button id="compose-run" className={btnCls} disabled={busy || !kw.trim() || memo.trim().length < 50}>{busy ? "쓰는 중 (30초~1분)" : "초안 쓰기"}</button>
-          <span className="ml-3 text-xs text-[#56657a]">메모는 50자 이상 적어 주세요. 초안은 서버에 저장하지 않습니다.</span>
+          <textarea id="compose-memo" rows={6} className={inputCls} value={memo} onChange={(e) => setMemo(e.target.value)} placeholder={"(선택) 직접 해 본 일과 알고 있는 사실을 적으면 더 좋은 글이 됩니다. 문장이 아니어도 됩니다.\n예: 12월 10일 공식 서비스센터 방문, 예약은 앱에서, 대기 40분, 비용 14만 9천 원, 교체 뒤 최대 용량 100%"} aria-label="내 경험 메모 (선택)" />
+          <button id="compose-run" className={btnCls} disabled={busy || !kw.trim()}>{busy ? "쓰는 중 (30초~1분)" : memo.trim() ? "초안 쓰기" : "검색어만으로 초안 쓰기"}</button>
+          <span className="ml-3 text-xs text-[#56657a]">{memo.trim() ? "메모에 적은 경험만 내 경험으로 씁니다." : "메모 없이 쓰면 경험이 들어갈 자리를 질문으로 남겨 드립니다. 발행 전에 채워 주세요."} 초안은 서버에 저장하지 않습니다.</span>
         </form>
       )}
       {error && <p className={errBox}>{error}</p>}
@@ -181,11 +182,13 @@ export default function WritePage() {
       <div className="mt-6 space-y-5">
         <MyRecommend actions={[
           { label: "이 검색어로 제목 비교", run: (k) => { setKw(k); document.getElementById("write-titles")?.scrollIntoView({ behavior: "smooth" }); } },
-          { label: "AI 초안에 넣기", run: (k) => { setKw(k); document.getElementById("write-compose")?.scrollIntoView({ behavior: "smooth" }); } },
+          { label: "이 검색어로 AI 초안 쓰기", run: (k) => { setKw(k); document.getElementById("write-compose")?.scrollIntoView({ behavior: "smooth" }); setTimeout(() => document.getElementById("compose-run")?.focus({ preventScroll: true }), 400); } },
+          { label: "이 검색어로 고급 글 만들기", run: (k) => { setKw(k); document.getElementById("write-premium")?.scrollIntoView({ behavior: "smooth" }); setTimeout(() => document.getElementById("premium-memos")?.focus({ preventScroll: true }), 400); } },
         ]} />
         <div id="write-titles" className="scroll-mt-20"><Titles keyword={kw} /></div>
         <Rivals />
         <div id="write-compose" className="scroll-mt-20"><Compose keyword={kw} /></div>
+        <div id="write-premium" className="scroll-mt-20"><Premium keyword={kw} /></div>
       </div>
     </div>
   );
