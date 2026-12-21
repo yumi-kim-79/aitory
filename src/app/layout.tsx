@@ -57,8 +57,8 @@ export default function RootLayout({
         <meta name="theme-color" content="#0a0e14" />
       </head>
       <body className="min-h-full flex flex-col">
-        {IS_POSTFIT && <Splash />}
         <AuthProvider>
+          {IS_POSTFIT && <Splash />}
           <Header />
           {children}
         </AuthProvider>
