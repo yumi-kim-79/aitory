@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { AccessContext, AccessInfo, useApi } from "@/components/blog-check/ui";
 import { BcLink, useBcPathname } from "@/components/blog-check/site";
+import { planLabel } from "@/lib/blog-check/plans";
 
 const MENU = [
   { href: "/blog-check", label: "블로그 분석" },
@@ -18,6 +19,7 @@ const MENU = [
   { href: "/blog-check/citation", label: "인용 추적" },
   { href: "/blog-check/report", label: "주간 리포트" },
   { href: "/blog-check/guide", label: "가이드" },
+  { href: "/blog-check/plan", label: "요금제" },
 ];
 
 /** 블로그 진단 화면의 틀(메뉴와 권한 확인). */
@@ -32,13 +34,14 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!uid) return;
     let alive = true;
-    api("/api/blog-check/me").then((r) => r.json()).then((j) => { if (alive) setAcc({ access: !!j.access, admin: !!j.admin, limits: j.limits ?? null, used: j.used ?? null }); }).catch(() => { if (alive) setAcc({ access: false, admin: false }); });
+    api("/api/blog-check/me").then((r) => r.json()).then((j) => { if (alive) setAcc({ access: !!j.access, admin: !!j.admin, limits: j.limits ?? null, used: j.used ?? null, plan: j.plan ?? null }); }).catch(() => { if (alive) setAcc({ access: false, admin: false }); });
     return () => { alive = false; };
   }, [uid, api]);
   const kakao = process.env.NEXT_PUBLIC_BLOGCHECK_KAKAO_URL || "https://pf.kakao.com/_SqLmX/chat";
 
-  // 가이드 글은 로그인 없이 누구나 읽는다
-  const open = pathname.startsWith("/blog-check/guide");
+  // 가이드 글과 요금제 안내는 로그인 없이 누구나 읽는다
+  const open = pathname.startsWith("/blog-check/guide") || pathname.startsWith("/blog-check/plan");
+  const plan = acc?.access && !acc.admin ? acc.plan : null;
   let body: React.ReactNode = children;
   if (open) body = children;
   else if (loading) body = <p className="py-20 text-center text-sm text-[#8a99ad]">불러오는 중</p>;
@@ -65,6 +68,17 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           );
         })}
       </nav>
+      {plan && plan.source !== "open" && !pathname.startsWith("/blog-check/plan") && (
+        <div id="plan-bar" className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl border border-[rgba(138,153,173,0.18)] bg-[#131b28] px-4 py-2.5 text-[13px] text-[#c8d3e0]">
+          <span>
+            <b className="text-[#eef4fb]">{planLabel(plan)}</b>
+            {plan.source === "trial" && ` · ${plan.trialEnd}까지 모든 유료 기능을 쓸 수 있습니다. 끝나면 결제 없이 무료 요금제로 바뀝니다.`}
+            {plan.source === "free" && (plan.trialUsed ? " · 14일 체험이 끝났습니다. 분석과 추천은 계속 무료입니다." : "")}
+            {(plan.source === "paid" || plan.source === "beta") && plan.until && ` · ${plan.until}까지`}
+          </span>
+          <BcLink href="/blog-check/plan" className="font-semibold text-[#22d3ee] underline">{plan.source === "paid" ? "요금제 보기" : "요금제 비교"}</BcLink>
+        </div>
+      )}
       <AccessContext.Provider value={acc || { access: false, admin: false }}>{body}</AccessContext.Provider>
     </div>
   );

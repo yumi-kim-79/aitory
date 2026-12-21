@@ -1,0 +1,116 @@
+// 포스트핏 요금제 정의. 가격·한도·기능 구분은 이 파일에서만 바꾼다. 화면(요금제 표)과 서버(한도 확인)가 함께 읽는다.
+// 원칙: 네이버 검색·데이터랩 API 결과로 만드는 기능은 요금제와 상관없이 무료이고 한도도 같다(API 이용약관).
+//       돈을 받는 것은 AI가 채점하고 고쳐 쓰는 기능, 우리가 쌓은 기록의 보관 기간, 내려받기다.
+
+export type Plan = "free" | "plus" | "pro";
+export const PLAN_ORDER: Plan[] = ["free", "plus", "pro"];
+export const planAtLeast = (have: Plan, need: Plan) => PLAN_ORDER.indexOf(have) >= PLAN_ORDER.indexOf(need);
+
+/** 가입 뒤 유료 기능을 모두 열어 주는 체험 기간(일). 카드 등록 없이 시작하고, 끝나면 결제 없이 무료 요금제가 된다. */
+export const TRIAL_DAYS = 14;
+
+export const PLANS: Record<Plan, { name: string; price: number; tagline: string }> = {
+  free: { name: "무료", price: 0, tagline: "분석과 추천은 기간 제한 없이 무료" },
+  plus: { name: "플러스", price: 9900, tagline: "AI 채점을 넉넉하게, 고친 완성본까지" },
+  pro: { name: "프로", price: 19900, tagline: "AI 초안 쓰기와 전체 기록, 내려받기" },
+};
+
+export type QuotaKind = "blog" | "ai" | "keyword" | "trend" | "missing" | "rewrite" | "compose";
+export interface QuotaRule { label: string; period: "day" | "month"; limits: Record<Plan, number>; /** 네이버 API 기반: 요금제와 상관없이 같은 한도 */ api?: boolean }
+
+export const QUOTA: Record<QuotaKind, QuotaRule> = {
+  blog: { label: "블로그 분석", period: "day", limits: { free: 3, plus: 30, pro: 100 } },
+  ai: { label: "AI 정밀 채점", period: "day", limits: { free: 2, plus: 30, pro: 100 } },
+  rewrite: { label: "AI 수정 완성본", period: "month", limits: { free: 0, plus: 30, pro: 150 } },
+  compose: { label: "AI 초안 쓰기", period: "month", limits: { free: 0, plus: 0, pro: 30 } },
+  keyword: { label: "키워드 조회", period: "day", limits: { free: 30, plus: 30, pro: 30 }, api: true },
+  trend: { label: "트렌드 조회", period: "day", limits: { free: 60, plus: 60, pro: 60 }, api: true },
+  missing: { label: "글 누락·노출 확인", period: "day", limits: { free: 5, plus: 5, pro: 5 }, api: true },
+};
+export const QUOTA_KINDS = Object.keys(QUOTA) as QuotaKind[];
+
+/** 유료 결제를 열기 전(베타·무료 공개 기간)에 모두에게 주는 한도. 기능은 전부 열려 있다. */
+export const OPEN_LIMITS: Record<QuotaKind, number> = { blog: 30, ai: 20, rewrite: 30, compose: 10, keyword: 30, trend: 60, missing: 5 };
+
+/** 일별 기록(인용수·방문자·점수 추이)을 며칠 치까지 보여 주는지. null은 전체. */
+export const HISTORY_DAYS: Record<Plan, number | null> = { free: 30, plus: 365, pro: null };
+/** 손볼 예전 글 목록을 몇 편까지 보여 주는지. null은 전체. */
+export const OLD_POSTS: Record<Plan, number | null> = { free: 3, plus: null, pro: null };
+/** 기록을 CSV로 내려받을 수 있는 요금제 */
+export const CSV_PLAN: Plan = "pro";
+
+export const lowestPlanFor = (kind: QuotaKind): Plan => PLAN_ORDER.find((p) => QUOTA[kind].limits[p] > 0) || "pro";
+const per = (k: QuotaKind, p: Plan) => { const n = QUOTA[k].limits[p]; return n ? `${QUOTA[k].period === "day" ? "하루" : "월"} ${n}${QUOTA[k].period === "day" ? "회" : "건"}` : "–"; };
+const days = (n: number | null) => (n == null ? "전체 기간" : n >= 365 ? "최근 1년" : `최근 ${n}일`);
+
+export interface FeatureRow { label: string; free: string; plus: string; pro: string; note?: string }
+export interface FeatureGroup { title: string; desc?: string; rows: FeatureRow[] }
+const same = (label: string, v: string, note?: string): FeatureRow => ({ label, free: v, plus: v, pro: v, note });
+const quota = (k: QuotaKind, note?: string): FeatureRow => ({ label: QUOTA[k].label, free: per(k, "free"), plus: per(k, "plus"), pro: per(k, "pro"), note });
+
+/** 요금제 화면의 기능 비교표. 한도 숫자는 위 정의에서 그대로 만든다. */
+export const FEATURE_GROUPS: FeatureGroup[] = [
+  {
+    title: "AI가 채점하고 고쳐 주는 기능", desc: "요금제에 따라 달라지는 부분입니다.",
+    rows: [
+      quota("ai", "문장마다 깎인 이유와 고친 예시, 제목 대안"),
+      quota("rewrite", "진단 결과를 반영해 글 전체를 다시 써서 내려받기"),
+      quota("compose", "검색어와 내 경험 메모로 초안 만들기"),
+    ],
+  },
+  {
+    title: "블로그·글 진단",
+    rows: [
+      quota("blog"),
+      same("글 진단 규칙 점수 (붙여넣기·글 주소)", "무제한"),
+      same("고칠 곳 목록과 소제목별 신호", "포함"),
+    ],
+  },
+  {
+    title: "기록과 관리",
+    rows: [
+      { label: "일별 기록·추이 차트 (인용수, 방문자, 점수)", free: days(HISTORY_DAYS.free), plus: days(HISTORY_DAYS.plus), pro: days(HISTORY_DAYS.pro) },
+      { label: "손볼 예전 글 목록", free: `상위 ${OLD_POSTS.free}편`, plus: "전체", pro: "전체" },
+      { label: "기록 CSV 내려받기", free: "–", plus: "–", pro: "포함" },
+      same("발행 캘린더·연속 기록", "포함"),
+      same("주간 리포트 메일", "포함"),
+      same("결과 공유 카드·가이드", "포함"),
+    ],
+  },
+  {
+    title: "메이트 준비",
+    rows: [
+      same("메이트 명단·메이트 상태 (배지, 인용수)", "무제한"),
+      same("메이트 준비도 점수 (같은 주제 메이트 대비)", "포함"),
+      same("인용 추적 기록", "포함"),
+    ],
+  },
+  {
+    title: "검색 자료 기반 기능", desc: "네이버 검색 자료로 만드는 기능은 모든 요금제에서 무료이고 한도도 같습니다.",
+    rows: [
+      quota("keyword"), quota("trend"), quota("missing"),
+      same("글감 추천·경쟁이 적은 검색어", "포함"),
+      same("제목 비교·경쟁 글 비교", "포함"),
+      same("발행 후 노출 확인과 검색 순위 추적", "글 10편"),
+    ],
+  },
+];
+
+export type PlanSource = "admin" | "open" | "paid" | "beta" | "trial" | "free";
+/** 지금 이 사람에게 적용되는 요금제와 그 이유. 화면에 그대로 내려 준다. */
+export interface PlanState {
+  plan: Plan; source: PlanSource;
+  /** 유료 결제를 연 뒤인지. false면 공개 기간이라 모두에게 전 기능이 열려 있다. */
+  paidMode: boolean;
+  /** 유료·베타 혜택이 끝나는 날(YYYY-MM-DD) */
+  until?: string;
+  /** 체험이 끝나는 날과 남은 날 수 */
+  trialEnd?: string; daysLeft?: number;
+  /** 체험을 이미 다 썼는지 */
+  trialUsed?: boolean;
+}
+export const limitOf = (s: Pick<PlanState, "plan" | "source">, kind: QuotaKind): number => (s.source === "open" ? OPEN_LIMITS[kind] : QUOTA[kind].limits[s.plan]);
+export const historyDaysOf = (s: Pick<PlanState, "plan" | "source">) => (s.source === "open" || s.source === "admin" ? null : HISTORY_DAYS[s.plan]);
+export const oldPostsOf = (s: Pick<PlanState, "plan" | "source">) => (s.source === "open" || s.source === "admin" ? null : OLD_POSTS[s.plan]);
+export const planLabel = (s: Pick<PlanState, "plan" | "source" | "daysLeft">) =>
+  s.source === "admin" ? "관리자" : s.source === "open" ? "공개 기간 · 전 기능 무료" : s.source === "trial" ? `프로 체험 ${s.daysLeft ?? 0}일 남음` : s.source === "beta" ? "베타 혜택 · 프로" : PLANS[s.plan].name;

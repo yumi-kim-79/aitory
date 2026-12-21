@@ -3,6 +3,12 @@ import { fetchPostList } from "@/lib/blog-check/naver-blog";
 import { oldPostList, scoreOldPosts, storedPosts, streakOf } from "@/lib/blog-check/my-posts";
 import { getPrefs, savePrefs } from "@/lib/blog-check/prefs";
 import { parseBlogId } from "@/lib/blog-check/rss";
+import { oldPostsOf } from "@/lib/blog-check/plans";
+import type { Access } from "@/lib/blog-check/guard";
+
+type Old = ReturnType<typeof oldPostList>;
+/** 요금제에 따라 손볼 글 목록을 앞에서 몇 편만 보여 준다. 가려진 편수는 locked로 알려 준다. */
+const capOld = (a: Access, old: Old) => { const n = oldPostsOf(a.plan); return n == null || old.items.length <= n ? { ...old, locked: 0 } : { ...old, items: old.items.slice(0, n), locked: old.items.length - n }; };
 
 export const maxDuration = 60;
 const fail = (error: unknown, status = 500) => Response.json({ error: error instanceof Error ? error.message : "알 수 없는 오류" }, { status });
@@ -22,7 +28,8 @@ export async function GET(request: Request) {
     const blogId = parseBlogId(new URL(request.url).searchParams.get("blog") || prefs.blogId || "");
     if (!blogId) return Response.json({ error: "블로그 아이디 또는 주소를 넣어 주세요." }, { status: 400 });
     if (!prefs.blogId) await savePrefs(auth, { blogId }).catch(() => {});
-    return Response.json((await view(blogId, prefs.weeklyGoal || 3)).body);
+    const body = (await view(blogId, prefs.weeklyGoal || 3)).body;
+    return Response.json({ ...body, old: capOld(auth, body.old) });
   } catch (e) { return fail(e); }
 }
 
@@ -39,7 +46,7 @@ export async function POST(request: Request) {
     if (over) return over;
     const v = await view(blogId, prefs.weeklyGoal || 3);
     const done = await scoreOldPosts(blogId, v.stored, v.live);
-    return Response.json({ ...v.body, old: oldPostList(await storedPosts(blogId)), read: done.read, failed: done.failed });
+    return Response.json({ ...v.body, old: capOld(auth, oldPostList(await storedPosts(blogId))), read: done.read, failed: done.failed });
   } catch (e) {
     console.error("[blog-check/my-posts] 에러:", e instanceof Error ? e.message : e);
     return fail(e);

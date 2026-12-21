@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Bar, btnCls, btnGhostCls, Card, Empty, Gauge, GradeBadge, inputCls, Radar, useApi, C } from "@/components/blog-check/ui";
 import { AXES, PASS_LINE } from "@/lib/blog-check/rubric";
 import type { Finding, RuleMetrics, ScoredItem, SectionSignal } from "@/lib/blog-check/rules";
+import { PlanTag, UpgradeHint, usePlan, WriteResultView } from "@/components/blog-check/plan-ui";
+import type { WriteResult } from "@/lib/blog-check/ai-write";
 
 interface Result {
   id: string; stage: "pre" | "post"; title: string; keyword: string; total: number; grade: string; ai: boolean;
@@ -36,6 +38,10 @@ export default function DraftPage() {
   const [saved, setSaved] = useState<Saved[]>([]);
   const [usage, setUsage] = useState<Usage | null>(null);
   const [fromBlog, setFromBlog] = useState(false);
+  const plan = usePlan();
+  const [rw, setRw] = useState<WriteResult | null>(null);
+  const [rwBusy, setRwBusy] = useState(false);
+  const [rwErr, setRwErr] = useState("");
   const autoRan = useRef(false);
 
   const loadSaved = useCallback(async () => {
@@ -66,7 +72,7 @@ export default function DraftPage() {
     const byUrl = stg === "post" && !!u.trim() && !b.trim();
     if (over && !u.trim()) { setError("네이버 블로그 글 주소를 넣어 주세요. 예: blog.naver.com/아이디/글번호"); return; }
     if (!byUrl && (!t.trim() || !b.trim())) { setError(stage === "post" ? "글 주소를 넣거나 제목과 본문을 넣어 주세요." : "제목과 본문을 넣어 주세요."); return; }
-    setBusy(true); setError(""); setStep("rules");
+    setBusy(true); setError(""); setStep("rules"); setRw(null); setRwErr("");
     try {
       const r = await api("/api/blog-check/draft", { body: { title: t, body: b, keyword, kind, stage: stg, url: u, photosManual: over || photos === "" ? null : Number(photos), useAi, save: useAi } });
       if (!r.ok || !r.body) throw new Error((await r.json().catch(() => ({}))).error || "채점에 실패했습니다.");
@@ -91,6 +97,18 @@ export default function DraftPage() {
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally { setBusy(false); setStep(""); }
+  };
+
+  // AI 수정 완성본: 지금 화면의 글(붙여넣은 본문 또는 주소에서 읽은 본문)을 고칠 점을 반영해 다시 쓴다
+  const rewrite = async () => {
+    if (rwBusy || !res) return;
+    setRwBusy(true); setRwErr(""); setRw(null);
+    try {
+      const r = await api("/api/blog-check/rewrite", { body: { title: title || res.title, body, url, keyword, kind, fixes: res.findings.filter((f) => f.by === "ai").map((f) => f.reason) } });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || "고쳐 쓰지 못했습니다.");
+      setRw(j.result);
+    } catch (e) { setRwErr(e instanceof Error ? e.message : String(e)); } finally { setRwBusy(false); }
   };
 
   const patch = async (id: string, perf: Saved["perf"]) => {
@@ -198,6 +216,17 @@ export default function DraftPage() {
                     </li>
                   ))}
                 </ul>
+              </Card>
+
+              <Card title={<>AI 수정 완성본 <PlanTag need="plus" /></>}>
+                <p className="text-[13px] leading-relaxed text-[#c8d3e0]">위의 고칠 곳을 반영해 글 전체를 다시 써 드립니다. 내가 쓴 사실과 경험은 그대로 두고, 요약·소제목·문단·순서 표현·제목을 기준에 맞게 고칩니다. 겪지 않은 경험은 지어내지 않고 채울 자리로 표시합니다.</p>
+                <div className="mt-3">
+                  {plan.can("plus")
+                    ? <button id="rewrite-run" type="button" className={btnCls} disabled={rwBusy || busy} onClick={rewrite}>{rwBusy ? "고쳐 쓰는 중 (30초~1분)" : rw ? "다시 만들기" : "수정 완성본 만들기"}</button>
+                    : <UpgradeHint need="plus" what="AI 수정 완성본" />}
+                </div>
+                {rwErr && <p className="mt-3 rounded-xl bg-[rgba(251,113,133,0.12)] px-4 py-3 text-sm text-[#fb7185]">{rwErr}</p>}
+                {rw && <WriteResultView r={rw} kind="rewrite" />}
               </Card>
 
               <div className="grid gap-5 md:grid-cols-2">

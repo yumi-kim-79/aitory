@@ -2,12 +2,14 @@ import { verifyToken } from "@/lib/middleware";
 import { getUserDoc } from "@/lib/auth";
 import { adminDb } from "@/lib/firebase-admin";
 import { FieldValue } from "firebase-admin/firestore";
+import { resolvePlan } from "./plan";
+import { limitOf, lowestPlanFor, Plan, planAtLeast, PLANS, PlanState, QUOTA, QUOTA_KINDS, QuotaKind } from "./plans";
 
 /**
  * 블로그 진단을 쓸 수 있는 사람과 그 사람의 자료 범위.
  * sid는 자료에 찍는 주인 표시다. 관리자는 모두 "admin"을 써서 공개 전에 쌓은 자료를 그대로 본다.
  */
-export interface Access { userId: string; email: string; admin: boolean; sid: string }
+export interface Access { userId: string; email: string; admin: boolean; sid: string; plan: PlanState }
 
 const betaId = (email: string) => email.trim().toLowerCase().replace(/\//g, "_");
 
@@ -24,7 +26,7 @@ export async function requireAdmin(request: Request): Promise<Access | Response>
   const u = await load(request);
   if (u instanceof Response) return u;
   if (!u.admin) return Response.json({ error: "관리자 권한이 필요합니다." }, { status: 403 });
-  return { ...u, sid: "admin" };
+  return { ...u, sid: "admin", plan: await resolvePlan(u.email, true) };
 }
 
 /** 베타 사용자 명단(blogcheck_beta)에 이메일이 있는지. BLOGCHECK_OPEN=1이면 로그인한 누구나. */
@@ -38,9 +40,9 @@ export async function isBeta(email: string): Promise<boolean> {
 export async function requireAccess(request: Request): Promise<Access | Response> {
   const u = await load(request);
   if (u instanceof Response) return u;
-  if (u.admin) return { ...u, sid: "admin" };
+  if (u.admin) return { ...u, sid: "admin", plan: await resolvePlan(u.email, true) };
   if (!(await isBeta(u.email))) return Response.json({ error: "베타 사용 신청이 승인된 계정만 쓸 수 있습니다.", code: "no-beta" }, { status: 403 });
-  return { ...u, sid: u.userId };
+  return { ...u, sid: u.userId, plan: await resolvePlan(u.email, false) };
 }
 
 export const betaDocId = betaId;
@@ -61,29 +63,51 @@ export async function scopedDocs(a: Pick<Access, "admin" | "sid">, col: string, 
   return [...own.docs, ...legacy.docs.filter((d) => d.data().uid === undefined && !seen.has(d.id))];
 }
 
-/** 하루 사용 한도 (베타 사용자). 서버 부담과 AI 비용을 막는 용도다. 관리자는 제한이 없다. */
-export const DAILY_LIMITS = { blog: 30, ai: 20, keyword: 30, trend: 60, missing: 5 } as const;
-export type QuotaKind = keyof typeof DAILY_LIMITS;
-const QUOTA_LABEL: Record<QuotaKind, string> = { blog: "블로그 분석", ai: "AI 정밀 채점", keyword: "키워드 조회", trend: "트렌드 조회", missing: "글 누락 확인" };
-const kstToday = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+/** 이 요금제부터 쓸 수 있는 기능일 때, 모자라면 402 응답을 돌려준다. */
+export function requirePlan(a: Access, need: Plan, what: string): Response | null {
+  if (a.admin || a.plan.source === "open" || planAtLeast(a.plan.plan, need)) return null;
+  return Response.json({ error: `${what}은(는) ${PLANS[need].name} 요금제부터 쓸 수 있습니다.`, code: "plan", need }, { status: 402 });
+}
 
-/** 한도 안이면 사용 횟수를 올리고 null, 넘었으면 429 응답을 돌려준다. */
+// 사용 한도. 하루 한도는 한국 날짜, 월 한도는 한국 달 기준으로 센다. 한도 숫자는 plans.ts에 있다. 관리자는 제한이 없다.
+export type { QuotaKind };
+const kstToday = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+const quotaRef = (userId: string, kind: QuotaKind) =>
+  adminDb.collection("blogcheck_quota").doc(QUOTA[kind].period === "day" ? `${userId}_${kstToday()}` : `${userId}_m${kstToday().slice(0, 7)}`);
+
+/** 한도 안이면 사용 횟수를 올리고 null, 넘었으면 429(요금제에 없는 기능이면 402) 응답을 돌려준다. */
 export async function takeQuota(a: Access, kind: QuotaKind, n = 1): Promise<Response | null> {
   if (a.admin) return null;
+  const rule = QUOTA[kind], limit = limitOf(a.plan, kind);
+  if (limit <= 0) return requirePlan(a, lowestPlanFor(kind), rule.label) || Response.json({ error: `${rule.label} 기능을 쓸 수 없습니다.`, code: "plan" }, { status: 402 });
   try {
-    const ref = adminDb.collection("blogcheck_quota").doc(`${a.userId}_${kstToday()}`);
+    const ref = quotaRef(a.userId, kind);
     const used = Number((await ref.get()).data()?.[kind]) || 0;
-    if (used + n > DAILY_LIMITS[kind]) return Response.json({ error: `${QUOTA_LABEL[kind]}은 하루 ${DAILY_LIMITS[kind]}회까지 쓸 수 있습니다. 내일 다시 이용해 주세요.`, code: "quota" }, { status: 429 });
-    await ref.set({ uid: a.userId, date: kstToday(), [kind]: FieldValue.increment(n) }, { merge: true });
+    if (used + n > limit) {
+      const day = rule.period === "day";
+      const more = a.plan.source !== "open" && !rule.api && a.plan.plan !== "pro" ? ` 더 쓰려면 요금제를 올려 주세요.` : "";
+      return Response.json({ error: `${rule.label}: ${day ? "하루" : "이번 달"} ${limit}${day ? "회" : "건"}까지 쓸 수 있습니다. ${day ? "내일" : "다음 달에"} 다시 이용해 주세요.${more}`, code: "quota", kind, limit }, { status: 429 });
+    }
+    await ref.set({ uid: a.userId, date: day_(rule.period), [kind]: FieldValue.increment(n) }, { merge: true });
   } catch (e) { console.error("[blog-check] 한도 확인 실패:", e instanceof Error ? e.message : e); }
   return null;
 }
+const day_ = (period: "day" | "month") => (period === "day" ? kstToday() : kstToday().slice(0, 7));
 
-export async function quotaUsed(a: Access): Promise<Record<QuotaKind, number>> {
-  const out = { blog: 0, ai: 0, keyword: 0, trend: 0, missing: 0 };
+/** 실패한 작업의 사용 횟수를 되돌린다(AI 호출이 실패했을 때). */
+export async function giveBackQuota(a: Access, kind: QuotaKind, n = 1) {
+  if (a.admin) return;
+  try { await quotaRef(a.userId, kind).set({ [kind]: FieldValue.increment(-n) }, { merge: true }); } catch { /* 되돌리지 못해도 넘어간다 */ }
+}
+
+export async function quotaUsed(a: Pick<Access, "userId">): Promise<Record<QuotaKind, number>> {
+  const out = Object.fromEntries(QUOTA_KINDS.map((k) => [k, 0])) as Record<QuotaKind, number>;
   try {
-    const d = (await adminDb.collection("blogcheck_quota").doc(`${a.userId}_${kstToday()}`).get()).data() || {};
-    (Object.keys(out) as QuotaKind[]).forEach((k) => { out[k] = Number(d[k]) || 0; });
+    const [d, m] = await Promise.all([quotaRef(a.userId, "blog").get(), quotaRef(a.userId, "rewrite").get()]);
+    const dd = d.data() || {}, md = m.data() || {};
+    QUOTA_KINDS.forEach((k) => { out[k] = Math.max(0, Number((QUOTA[k].period === "day" ? dd : md)[k]) || 0); });
   } catch { /* 없으면 0 */ }
   return out;
 }
+
+export const limitsOf = (s: PlanState): Record<QuotaKind, number> => Object.fromEntries(QUOTA_KINDS.map((k) => [k, limitOf(s, k)])) as Record<QuotaKind, number>;
