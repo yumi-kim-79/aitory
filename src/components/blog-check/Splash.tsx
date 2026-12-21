@@ -3,17 +3,17 @@
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 
-// 포스트핏 시작 화면. 지원하는 블로그(네이버 블로그·티스토리·워드프레스) 화면 그림이 가운데에서 커지며 지나가고,
-// 마지막에 포스트핏 로고가 가운데에 자리 잡는다. 3초쯤 뒤 스스로 사라지고, 아무 데나 누르면 바로 넘어간다.
+// 포스트핏 시작 화면. 지원하는 블로그(네이버 블로그·티스토리·워드프레스)에서 글 쓰는 장면의 짧은 영상이 가운데에서 커지며 지나가고,
+// 마지막에 포스트핏 로고가 가운데에 자리 잡는다. 3.5초쯤 뒤 스스로 사라지고, 아무 데나 누르면 바로 넘어간다.
 // - 처음 들어왔을 때: 탭마다 한 번(아래 SEEN 스크립트가 두 번째부터 html 에 표시를 붙여 숨긴다).
 // - 로그인한 직후: 한 번 더 보여 준다.
 // 움직임은 CSS(globals.css 의 pf-splash*)로 하므로 스크립트가 늦게 떠도 화면을 계속 가리지 않는다.
-// 그림은 다른 회사 로고가 아니라 직접 만든 화면 그림이다(public/postfit/splash).
+// 영상은 다른 회사의 실제 화면이나 로고가 아니라 AI로 만든 장면이다(public/postfit/splash, 각 50KB쯤).
 const SEEN = `try{if(sessionStorage.getItem("postfit-splash"))document.documentElement.setAttribute("data-pf-splash","off");else sessionStorage.setItem("postfit-splash","1")}catch(e){}`;
 const CARDS = [
-  { src: "/postfit/splash/naver.webp", name: "네이버 블로그", color: "#34d399" },
-  { src: "/postfit/splash/tistory.webp", name: "티스토리", color: "#fb923c" },
-  { src: "/postfit/splash/wordpress.webp", name: "워드프레스", color: "#60a5fa" },
+  { id: "naver", name: "네이버 블로그", color: "#34d399" },
+  { id: "tistory", name: "티스토리", color: "#fb923c" },
+  { id: "wordpress", name: "워드프레스", color: "#60a5fa" },
 ];
 
 export function Splash() {
@@ -51,10 +51,10 @@ export function Splash() {
           className={`pf-splash${run > 0 ? " pf-splash-replay" : ""}${skip ? " pf-splash-skip" : ""}`}>
           <div className="pf-splash-glow" aria-hidden />
           {CARDS.map((c, i) => (
-            <div key={c.name} className="pf-splash-card" style={{ animationDelay: `${0.1 + i * 0.38}s` }} aria-hidden>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={c.src} alt="" width={720} height={480} decoding="async" fetchPriority="high" />
-              <span style={{ color: c.color }}>{c.name}</span>
+            <div key={c.id} className="pf-splash-card" style={{ animationDelay: `${0.1 + i * 0.65}s`, boxShadow: `0 0 90px ${c.color}40, 0 0 0 1px ${c.color}55` }} aria-hidden>
+              {/* 소리 없는 짧은 영상. 영상을 못 트는 브라우저에서는 같은 장면의 그림(poster)이 보인다 */}
+              <video src={`/postfit/splash/${c.id}.mp4`} poster={`/postfit/splash/${c.id}.webp`} width={854} height={480} autoPlay muted loop playsInline preload="auto" />
+              <span><b style={{ background: c.color }} />{c.name}</span>
             </div>
           ))}
           <div className="pf-splash-brand">
