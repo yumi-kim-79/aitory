@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
-import { AccessContext, AccessInfo, btnCls, btnGhostCls, Skeleton, useApi } from "@/components/blog-check/ui";
+import { AccessContext, AccessInfo, Bar, btnCls, btnGhostCls, Gauge, Skeleton, useApi } from "@/components/blog-check/ui";
 import { BcLink, useBcPathname } from "@/components/blog-check/site";
 import { planLabel } from "@/lib/blog-check/plans";
 
@@ -18,11 +18,63 @@ const GROUPS: { label: string; items: Item[] }[] = [
 ];
 const isOn = (pathname: string, href: string) => (href === "/blog-check" ? pathname === href : pathname === href || pathname.startsWith(href + "/"));
 
+const TOOLS: [string, string][] = [
+  ["블로그 분석", "블로그 아이디만 넣으면 종합 등급, 최적화 지수, 메이트 적합도, 발행 현황을 보여 줍니다."],
+  ["글 진단", "초안이나 올린 글을 채점해 깎인 문장과 고친 예시를 알려 줍니다."],
+  ["키워드·트렌드 분석", "검색어의 검색량과 경쟁 글 수, 검색 추이를 확인합니다."],
+  ["글쓰기 준비", "글감 추천, 제목 비교, 상위 글과의 분량 비교를 해 줍니다."],
+  ["내 글 관리", "발행 캘린더, 검색 노출 확인, 손볼 예전 글 목록을 봅니다."],
+  ["메이트 준비도", "선정된 블로그들과 견줘 무엇이 얼마나 남았는지 알려 줍니다."],
+];
 const INTRO = [
   { label: "올리기 전에", desc: "초안을 붙여 넣으면 점수와 깎인 문장, 고친 예시, 제목 대안을 알려 줍니다." },
   { label: "올린 뒤에", desc: "블로그 아이디만 넣으면 등급과 발행 현황, 글마다 고칠 곳, 검색 노출 여부를 보여 줍니다." },
   { label: "메이트까지", desc: "선정된 블로그들과 견줘 무엇이 얼마나 남았는지 숫자로 보여 줍니다." },
 ];
+
+/** 로그인 전 첫 화면. 서버에서 그대로 그려져 검색 엔진도 읽는다. */
+function Intro() {
+  return (
+    <div id="bc-intro" className="mx-auto max-w-5xl py-10 sm:py-14">
+      <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,380px)]">
+        <div>
+          <p className="text-sm font-semibold text-[#22d3ee]">네이버 블로그 진단</p>
+          <h1 className="mt-2 text-3xl font-bold leading-tight text-[#eef4fb] sm:text-[42px]">올리기 전에 점검하고,<br />올린 뒤에 확인하세요</h1>
+          <p className="mt-4 max-w-xl text-[15px] leading-relaxed text-[#8a99ad]">블로그와 글을 같은 기준으로 채점해 점수와 고칠 곳을 알려 줍니다. 분석과 추천은 기간 제한 없이 무료입니다.</p>
+          <div className="mt-6 flex flex-wrap gap-2.5">
+            <Link href="/auth/signin" className={btnCls}>로그인하고 시작하기</Link>
+            <BcLink href="/blog-check/plan" className={`${btnGhostCls} !min-h-[44px]`}>요금제 보기</BcLink>
+            <BcLink href="/blog-check/guide" className={`${btnGhostCls} !min-h-[44px]`}>점수 계산 방식 보기</BcLink>
+          </div>
+        </div>
+        {/* 결과 화면이 어떻게 생겼는지 보여 주는 예시 그림. 실제 블로그의 점수가 아니다. */}
+        <figure className="rounded-3xl border border-[rgba(138,153,173,0.2)] bg-[#131b28] p-6 shadow-xl" aria-label="글 진단 결과 예시">
+          <figcaption className="flex items-center justify-between text-sm font-bold text-[#c8d3e0]">글 진단 결과<span className="rounded-md bg-[rgba(138,153,173,0.14)] px-2 py-0.5 text-[11px] font-medium text-[#8a99ad]">예시</span></figcaption>
+          <div className="mx-auto mt-2 max-w-[240px]"><Gauge value={92} grade="A" /></div>
+          <div className="mt-2">
+            <Bar label="독자와 목적" got={18} max={20} />
+            <Bar label="직접 해 본 경험" got={19} max={25} />
+            <Bar label="제목" got={9} max={15} />
+          </div>
+          <p className="mt-3 rounded-xl bg-[#0f1620] px-3.5 py-2.5 text-[13px] leading-relaxed text-[#c8d3e0]"><b className="text-[#fbbf24]">먼저 고칠 곳</b> · 제목에 검색어를 앞쪽에 두고 28자 안으로 줄여 보세요.</p>
+        </figure>
+      </div>
+      <ul className="mt-12 grid gap-4 sm:grid-cols-3">
+        {INTRO.map((it) => (
+          <li key={it.label} className="rounded-2xl border border-[rgba(138,153,173,0.18)] bg-[#131b28] p-5">
+            <h2 className="text-[15px] font-bold text-[#eef4fb]">{it.label}</h2>
+            <p className="mt-2 text-sm leading-relaxed text-[#8a99ad]">{it.desc}</p>
+          </li>
+        ))}
+      </ul>
+      <h2 className="mt-12 text-xl font-bold text-[#eef4fb]">이런 것을 할 수 있습니다</h2>
+      <ul className="mt-4 grid gap-x-8 gap-y-3 text-sm leading-relaxed text-[#8a99ad] sm:grid-cols-2">
+        {TOOLS.map(([t, d]) => <li key={t} className="flex gap-2.5"><span className="mt-0.5 flex-none text-[#22d3ee]" aria-hidden>✓</span><span><b className="text-[#eef4fb]">{t}</b> · {d}</span></li>)}
+      </ul>
+      <p className="mt-8 text-xs leading-relaxed text-[#56657a]">포스트핏의 점수는 네이버 공식 점수가 아니라 공개된 자료를 포스트핏의 기준으로 계산한 참고 값입니다. 포스트핏은 네이버와 관계없는 독립 서비스입니다.</p>
+    </div>
+  );
+}
 
 function Waiting() {
   return (
@@ -49,6 +101,11 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     api("/api/blog-check/me").then((r) => r.json()).then((j) => { if (alive) setAcc({ access: !!j.access, admin: !!j.admin, limits: j.limits ?? null, used: j.used ?? null, plan: j.plan ?? null }); }).catch(() => { if (alive) setAcc({ access: false, admin: false }); });
     return () => { alive = false; };
   }, [uid, api]);
+  // 다음에 왔을 때 첫 화면을 고르는 데 쓴다(layout.tsx 의 HINT)
+  useEffect(() => {
+    if (loading) return;
+    try { if (uid) localStorage.setItem("postfit-in", "1"); else localStorage.removeItem("postfit-in"); } catch { /* 무시 */ }
+  }, [loading, uid]);
   const kakao = process.env.NEXT_PUBLIC_BLOGCHECK_KAKAO_URL || "https://pf.kakao.com/_SqLmX/chat";
 
   // 가이드 글과 요금제 안내는 로그인 없이 누구나 읽는다
@@ -65,27 +122,9 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const hideTrialNote = () => setTrialNoteSeen(true);
   let body: React.ReactNode = children;
   if (open) body = children;
-  else if (loading) body = <Waiting />;
-  else if (!user) body = (
-    <div id="bc-intro" className="mx-auto max-w-4xl py-12 sm:py-16">
-      <p className="text-sm font-semibold text-[#22d3ee]">네이버 블로그 진단</p>
-      <h1 className="mt-2 text-3xl font-bold leading-tight text-[#eef4fb] sm:text-4xl">올리기 전에 점검하고,<br />올린 뒤에 확인하세요</h1>
-      <p className="mt-4 max-w-2xl text-[15px] leading-relaxed text-[#8a99ad]">블로그와 글을 같은 기준으로 채점해 점수와 고칠 곳을 알려 줍니다. 분석과 추천은 기간 제한 없이 무료입니다.</p>
-      <div className="mt-6 flex flex-wrap gap-2.5">
-        <Link href="/auth/signin" className={btnCls}>로그인하고 시작하기</Link>
-        <BcLink href="/blog-check/plan" className={`${btnGhostCls} !min-h-[44px]`}>요금제 보기</BcLink>
-        <BcLink href="/blog-check/guide" className={`${btnGhostCls} !min-h-[44px]`}>점수 계산 방식 보기</BcLink>
-      </div>
-      <ul className="mt-10 grid gap-4 sm:grid-cols-3">
-        {INTRO.map((it) => (
-          <li key={it.label} className="rounded-2xl border border-[rgba(138,153,173,0.18)] bg-[#131b28] p-5">
-            <p className="text-[15px] font-bold text-[#eef4fb]">{it.label}</p>
-            <p className="mt-2 text-sm leading-relaxed text-[#8a99ad]">{it.desc}</p>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
+  // 로그인 확인이 끝나기 전: 처음 온 사람(과 검색 엔진)에게는 소개를 바로 보여 주고, 전에 로그인한 브라우저에는 뼈대 화면을 보여 준다
+  else if (loading) body = <><div className="pf-wait-intro"><Intro /></div><div className="pf-wait-skel"><Waiting /></div></>;
+  else if (!user) body = <Intro />;
   else if (!acc) body = <Waiting />;
   else if (!acc.access) body = (
     <div className="mx-auto max-w-lg py-20 text-center">

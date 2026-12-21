@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import { BcLink as Link } from "@/components/blog-check/site";
+import { pageMeta } from "@/lib/blog-check/seo";
 import { GUIDES } from "@/lib/blog-check/guide";
 
-export const metadata: Metadata = { title: "블로그 진단 가이드 | 포스트핏", description: "블로그 진단 점수가 어떻게 계산되는지, 항목마다 무엇을 하면 만점인지 설명합니다." };
+export const metadata: Metadata = pageMeta("블로그 진단 가이드", "블로그 진단 점수가 어떻게 계산되는지, 항목마다 무엇을 하면 만점인지 설명합니다.", "/guide");
 
 export default function GuideIndex() {
   return (
