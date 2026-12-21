@@ -33,14 +33,15 @@ function Ideas({ onTitle }: { onTitle: (keyword: string) => void }) {
   };
   const ready = my.loaded, firstBlog = my.loaded ? my.blog : "";
   useEffect(() => { if (ready && firstBlog) readSeeds(firstBlog); }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
-  const run = async () => {
-    setBusy("run"); setError("");
-    try { const j = await call({ blog: my.blog, seeds: seeds.split(/[,\n]/).map((s) => s.trim()).filter(Boolean) }); setIdeas(j.ideas); setNotes(j.notes || []); }
+  const [mode, setMode] = useState<"trend" | "gap">("trend");
+  const run = async (m: "trend" | "gap" = "trend") => {
+    setBusy(m === "gap" ? "gap" : "run"); setError("");
+    try { const j = await call({ blog: my.blog, mode: m, seeds: seeds.split(/[,\n]/).map((s) => s.trim()).filter(Boolean) }); setIdeas(j.ideas); setNotes(j.notes || []); setMode(m); }
     catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setBusy(""); }
   };
 
   return (
-    <Card title="이번 주 쓸 만한 글감 5개">
+    <Card title={ideas && mode === "gap" ? "경쟁이 적은 검색어 5개" : "이번 주 쓸 만한 글감 5개"}>
       <p className="text-[13px] leading-relaxed text-[#c8d3e0]">내 블로그가 다루는 주제의 연관 검색어 중에서, 아직 쓰지 않았고 요즘 검색이 오르는 것을 골라 드립니다.</p>
       <div className="mt-3 grid gap-2 md:grid-cols-[minmax(0,1fr)_auto]">
         <input id="idea-blog" className={inputCls} value={my.blog} onChange={(e) => my.setBlog(e.target.value)} placeholder="내 블로그 아이디 또는 주소" aria-label="내 블로그 아이디 또는 주소" />
@@ -48,7 +49,10 @@ function Ideas({ onTitle }: { onTitle: (keyword: string) => void }) {
       </div>
       <form className="mt-2 grid gap-2 md:grid-cols-[minmax(0,1fr)_auto]" onSubmit={(e) => { e.preventDefault(); run(); }}>
         <input id="idea-seeds" className={inputCls} value={seeds} onChange={(e) => setSeeds(e.target.value)} placeholder="내 주제 낱말 (쉼표로 구분, 최대 3개) 예: 아이폰, 챗GPT, 엑셀" aria-label="내 주제 낱말" />
-        <button id="idea-run" className={btnCls} disabled={!!busy || !seeds.trim()}>{busy === "run" ? "찾는 중" : "글감 찾기"}</button>
+        <div className="flex flex-wrap gap-2">
+          <button id="idea-run" className={btnCls} disabled={!!busy || !seeds.trim()}>{busy === "run" ? "찾는 중" : "글감 찾기"}</button>
+          <button id="idea-gap" type="button" className={btnGhostCls + " !min-h-[44px]"} disabled={!!busy || !seeds.trim()} onClick={() => run("gap")}>{busy === "gap" ? "찾는 중" : "경쟁이 적은 검색어 추천받기"}</button>
+        </div>
       </form>
       {found != null && <p className="mt-2 text-xs text-[#56657a]">내 글 {found}편의 제목과 태그에서 자주 나온 낱말을 넣어 두었습니다. 내 블로그 주제에 맞게 고쳐 쓰세요. 이미 쓴 글과 겹치는 검색어는 빼고 찾습니다.</p>}
       {error && <p className={errBox}>{error}</p>}
@@ -59,11 +63,12 @@ function Ideas({ onTitle }: { onTitle: (keyword: string) => void }) {
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <span className="text-sm font-bold text-[#22d3ee]">{i + 1}</span>
                 <span className="text-[17px] font-bold text-[#eef4fb]">{x.keyword}</span>
+                {x.match30d != null && x.match30d <= 3 && <span className="rounded-md bg-[rgba(52,211,153,0.14)] px-2 py-0.5 text-xs font-bold text-[#34d399]">빈틈</span>}
                 {x.growth != null && Math.abs(x.growth) >= 10 && <span className="rounded-md px-2 py-0.5 text-xs font-bold" style={{ color: x.growth > 0 ? C.good : C.bad, background: `${x.growth > 0 ? C.good : C.bad}22` }}>{x.growth > 0 ? "+" : ""}{x.growth}%</span>}
                 <span className="text-xs text-[#56657a]">{x.seed}에서 나온 검색어</span>
               </div>
               <p className="mt-1 text-[13px] text-[#c8d3e0]">{x.why}</p>
-              <p className="mt-1 text-xs text-[#8a99ad]">최근 30일 블로그 글 {num(x.monthlyPosts)}편{x.saturation != null ? ` · 포화율 ${x.saturation}%` : ""}</p>
+              {x.match30d == null && <p className="mt-1 text-xs text-[#8a99ad]">최근 30일 블로그 글 {num(x.monthlyPosts)}편{x.saturation != null ? ` · 포화율 ${x.saturation}%` : ""}</p>}
               <div className="mt-2 flex flex-wrap gap-3 text-xs font-semibold">
                 <Link className="text-[#22d3ee] underline" href={`/blog-check/keyword?q=${encodeURIComponent(x.keyword)}`}>키워드 자세히 보기</Link>
                 <button type="button" className="text-[#22d3ee] underline" onClick={() => onTitle(x.keyword)}>이 검색어로 제목 비교</button>
@@ -73,7 +78,7 @@ function Ideas({ onTitle }: { onTitle: (keyword: string) => void }) {
         )}
       </div>
       {notes.map((n) => <p key={n} className="mt-2 text-xs text-[#fbbf24]">{n}</p>)}
-      <p className="mt-3 text-xs text-[#56657a]">검색량은 네이버 검색광고의 월간 검색수, 오름세는 최근 2주 검색 흐름을 그 앞 4주와 견준 값입니다. 글을 대신 써 주지는 않습니다.</p>
+      <p className="mt-3 text-xs text-[#56657a]">글감 찾기는 요즘 검색이 오르는 순서로, 경쟁이 적은 검색어 추천받기는 최근 30일 동안 같은 검색어를 제목에 쓴 글이 적은 순서로 고릅니다. 검색량은 네이버 검색광고의 월간 검색수입니다. 글을 대신 써 주지는 않습니다.</p>
     </Card>
   );
 }

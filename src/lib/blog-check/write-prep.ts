@@ -54,6 +54,8 @@ export interface Idea {
   growth: number | null;
   /** 최근 30일 블로그 발행량(최신 100건 기준, 100건이 30일을 못 채우면 어림) */
   monthlyPosts: number | null; saturation: number | null;
+  /** 경쟁이 적은 검색어 추천에서만: 블로그 검색 상위 100건 중 최근 30일 안에 이 검색어를 제목에 쓴 글 수 */
+  match30d?: number | null;
   why: string;
 }
 
@@ -65,10 +67,31 @@ function growthOf(data: { period: string; ratio: number }[]): number | null {
 }
 
 /**
+ * 경쟁이 적은 검색어: 후보마다 블로그 검색(정확도순 100건)을 한 번 하고, 최근 30일 안에 그 검색어를 제목에 쓴 글이 적은 순서로 5개 고른다.
+ * 키워드 분석의 "빈틈" 기준(30일 제목 일치 3편 이하)과 같은 잣대다. 호출 수: 블로그 검색 후보 수만큼(최대 20).
+ */
+async function gapIdeas(cands: (AdKeyword & { seed: string })[], now: number): Promise<Idea[]> {
+  const rows: { k: AdKeyword & { seed: string }; m: number }[] = [];
+  for (let i = 0; i < cands.length; i += 5) {
+    await Promise.all(cands.slice(i, i + 5).map(async (k) => {
+      try {
+        const key = norm(k.keyword);
+        const items = await naverSearch("blog", k.keyword, "sim", 100);
+        rows.push({ k, m: items.filter((it) => norm(it.title).includes(key) && now - postDate(it.postdate) <= 30 * DAY).length });
+      } catch { /* 못 읽은 후보는 뺀다 */ }
+    }));
+  }
+  return rows.sort((a, b) => a.m - b.m || b.k.total - a.k.total).slice(0, 5).map(({ k, m }): Idea => ({
+    keyword: k.keyword, seed: k.seed, volume: k.total, growth: null, monthlyPosts: null, saturation: null, match30d: m,
+    why: `월 ${k.total.toLocaleString("ko-KR")}회 검색 · 최근 30일 동안 이 검색어를 제목에 쓴 글 ${m}편 · ${m <= 3 ? "경쟁이 적은 빈틈이에요" : m <= 9 ? "경쟁이 보통이에요" : "경쟁이 있는 편이에요"}`,
+  }));
+}
+
+/**
  * 내 블로그 주제 낱말(seeds)의 연관 검색어 가운데, 아직 내가 쓰지 않았고 검색 흐름이 오르는 것을 5개 고른다.
  * 호출 수: 검색광고 seeds개(최대 3) + 검색어트렌드 최대 3회 + 블로그 검색 5회.
  */
-export async function suggestIdeas(seedsIn: string[], myTitles: string[], now = Date.now()): Promise<{ ideas: Idea[]; seeds: string[]; notes: string[] }> {
+export async function suggestIdeas(seedsIn: string[], myTitles: string[], mode: "trend" | "gap" = "trend", now = Date.now()): Promise<{ ideas: Idea[]; seeds: string[]; notes: string[] }> {
   const notes: string[] = [];
   const seeds = [...new Set(seedsIn.map((s) => s.trim()).filter(Boolean))].slice(0, 3);
   if (!seeds.length) throw new Error("내 블로그 주제를 나타내는 낱말을 한 개 이상 넣어 주세요.");
@@ -80,13 +103,14 @@ export async function suggestIdeas(seedsIn: string[], myTitles: string[], now = 
     try {
       // 씨앗 낱말이 들어간 연관 검색어만 쓴다(응답 전체에서 검색량 순). 씨앗이 없는 검색어는 주제에서 벗어나기 쉬워 뺀다.
       const has = (k: AdKeyword) => norm(k.keyword).includes(norm(seed)) && norm(k.keyword) !== norm(seed);
-      const picked = (await adKeywords(seed)).filter((k) => k.total >= 100 && k.total <= 200000 && has(k) && !wrote(k.keyword)).sort((x, y) => y.total - x.total).slice(0, 7);
+      const picked = (await adKeywords(seed)).filter((k) => k.total >= 100 && k.total <= 200000 && has(k) && !wrote(k.keyword)).sort((x, y) => y.total - x.total).slice(0, mode === "gap" ? 10 : 7);
       if (!picked.length) notes.push(`${seed}: 맞는 연관 검색어가 없습니다`);
       picked.forEach((k) => { if (!pool.has(norm(k.keyword))) pool.set(norm(k.keyword), { ...k, seed }); });
     } catch (e) { notes.push(`${seed}: ${e instanceof Error ? e.message : String(e)}`); }
   }
-  const cands = [...pool.values()].slice(0, 15);
+  const cands = [...pool.values()].slice(0, mode === "gap" ? 20 : 15);
   if (!cands.length) return { ideas: [], seeds, notes: [...notes, "아직 쓰지 않은 연관 검색어를 찾지 못했습니다. 주제 낱말을 바꿔 보세요."] };
+  if (mode === "gap") return { ideas: await gapIdeas(cands, now), seeds, notes };
   const growth = new Map<string, number | null>();
   for (let i = 0; i < cands.length; i += 5) {
     const group = cands.slice(i, i + 5);
