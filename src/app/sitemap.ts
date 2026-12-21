@@ -10,6 +10,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${POSTFIT_URL}/`, lastModified: now, changeFrequency: "weekly", priority: 1 },
     { url: `${POSTFIT_URL}/plan`, lastModified: now, changeFrequency: "monthly", priority: 0.8 },
     { url: `${POSTFIT_URL}/guide`, lastModified: now, changeFrequency: "monthly", priority: 0.8 },
+    ...["terms", "privacy", "refund"].map((p) => ({ url: `${POSTFIT_URL}/${p}`, lastModified: now, changeFrequency: "yearly" as const, priority: 0.3 })),
     ...GUIDES.map((g) => ({ url: `${POSTFIT_URL}/guide/${g.slug}`, lastModified: now, changeFrequency: "monthly" as const, priority: 0.7 })),
   ];
 }

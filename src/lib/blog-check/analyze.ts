@@ -5,6 +5,7 @@ import { diagnoseBlog, ManualStats, quickTitleCheck, ScoredAvg } from "@/lib/blo
 import { runRules, summarize } from "@/lib/blog-check/rules";
 import { AXES, BLOG_B, RUBRIC_VERSION } from "@/lib/blog-check/rubric";
 import { mateTopicOf } from "@/lib/blog-check/mate-topics";
+import { kindForTopic } from "@/lib/blog-check/kinds";
 import { scopedDocs, scopedId } from "@/lib/blog-check/guard";
 import { buildFixes, PostFix } from "@/lib/blog-check/fixes";
 
@@ -13,17 +14,19 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const AUTO_SCORE_PER_RUN = 15; // 한 번 분석할 때 새로 본문을 읽어 규칙 채점하는 글 수
 const REREAD_NEWEST = 8; // 화면에 먼저 보이는 최신 글 수. 발행 뒤 고친 내용이 반영되도록 분석할 때마다 본문을 다시 읽는다.
 
-export interface AutoScore { total: number; grade: string; axes: Record<string, number>; photos: number; chars: number; findingCount: number; rubric: string; heads?: number; fixes?: PostFix[]; v?: number; list?: boolean; videos?: number; fp?: number; facts?: number; topic?: string; readAt?: string }
+export interface AutoScore { total: number; grade: string; axes: Record<string, number>; photos: number; chars: number; findingCount: number; rubric: string; heads?: number; fixes?: PostFix[]; v?: number; list?: boolean; videos?: number; fp?: number; facts?: number; topic?: string; readAt?: string; kind?: string }
 export interface StoredPost extends RssPost { comments?: number; likes?: number; auto?: AutoScore; topic?: string }
 export const AUTO_V = 4; // 자동 채점에 담는 값이 늘면 올린다. 다르면 본문을 다시 읽는다.
 interface ScoreDoc { id: string; stage: string; title: string; url?: string; total: number; grade: string; axes: Record<string, number>; photos?: number; findingCount?: number; ai?: boolean; createdAt: string }
 
 /** 글 한 편의 본문을 읽어 규칙으로 채점한다(AI 없음). 블로그 분석과 "오래된 글 손보기"가 함께 쓴다. */
-export async function scorePost(blogId: string, logNo: string, title: string): Promise<AutoScore> {
+/** 글 종류는 글의 주제(없으면 블로그 주제)로 고른다. */
+export async function scorePost(blogId: string, logNo: string, title: string, blogTopic = ""): Promise<AutoScore> {
   const b = await fetchNaverPost(blogId, logNo);
-  const rule = runRules({ title, body: b.text, stage: "post", photosManual: b.photos });
+  const kind = kindForTopic(b.topic, blogTopic);
+  const rule = runRules({ title, body: b.text, stage: "post", photosManual: b.photos, kind });
   const sum = summarize(rule, null, false);
-  return { total: sum.total, grade: sum.grade, axes: sum.axes, photos: b.photos, chars: b.chars, findingCount: rule.findings.length, rubric: RUBRIC_VERSION, heads: rule.metrics.heads, fixes: buildFixes(rule, title), v: AUTO_V, list: rule.metrics.hasList || rule.metrics.hasTable, videos: b.videos, fp: rule.metrics.fpTotal, facts: rule.metrics.facts, readAt: new Date().toISOString(), ...(b.topic ? { topic: b.topic } : {}) };
+  return { total: sum.total, grade: sum.grade, axes: sum.axes, photos: b.photos, chars: b.chars, findingCount: rule.findings.length, rubric: RUBRIC_VERSION, heads: rule.metrics.heads, fixes: buildFixes(rule, title), v: AUTO_V, list: rule.metrics.hasList || rule.metrics.hasTable, videos: b.videos, fp: rule.metrics.fpTotal, facts: rule.metrics.facts, readAt: new Date().toISOString(), kind, ...(b.topic ? { topic: b.topic } : {}) };
 }
 
 /** 블로그 하나를 분석한다: 공개 자료 수집 → 글 목록 저장 → 새 글 규칙 채점 → 지수 계산 → 일별 기록 저장 */
@@ -72,7 +75,7 @@ export async function analyzeBlog(blogId: string, manualIn: ManualStats = {}, sc
   let failsInRow = 0;
   for (const p of todo) {
     try {
-      p.auto = await scorePost(blogId, p.logNo, p.title);
+      p.auto = await scorePost(blogId, p.logNo, p.title, info.topic || "");
       fresh.add(p.logNo);
       failsInRow = 0;
     } catch (e) {

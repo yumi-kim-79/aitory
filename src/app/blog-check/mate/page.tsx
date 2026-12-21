@@ -50,6 +50,8 @@ export default function MatePage() {
   const api = useApi();
   const { admin } = useAccess();
   const [lists, setLists] = useState<MateList[]>([]);
+  // 명단을 받아 오기 전에는 "명단 없음"이라고 말하지 않는다
+  const [listsReady, setListsReady] = useState(false);
   const [hists, setHists] = useState<MateHistory[]>([]);
   const [histText, setHistText] = useState("");
   const [histMsg, setHistMsg] = useState("");
@@ -88,7 +90,7 @@ export default function MatePage() {
       setLists(ls);
       setHists((j.histories || []).map((h: MateHistory) => ({ ...h, topic: normalizeMateTopic(h.topic) })));
       if (pick) setCur(pick);
-    } catch { /* 명단 없이도 화면은 뜬다 */ }
+    } catch { /* 명단 없이도 화면은 뜬다 */ } finally { setListsReady(true); }
   };
   useEffect(() => {
     // 블로그 분석에서 판별한 주제를 먼저 보여 준다
@@ -213,14 +215,14 @@ export default function MatePage() {
             <button type="button" aria-label="이전 주제" className={`${btnGhostCls} !px-3`} onClick={() => move(-1)}>‹</button>
             <select id="mate-topic-sel" aria-label="주제" className={`${inputCls} min-w-[10em]`} value={topic} onChange={(e) => { setTopic(e.target.value); setCur(""); }}>
               <option value={ALL}>전체 (모든 주제 합친 순위)</option>
-              {MATE_TOPICS.map((t) => <option key={t} value={t}>{t}{lists.some((l) => l.topic === t) ? "" : " (명단 없음)"}</option>)}
+              {MATE_TOPICS.map((t) => <option key={t} value={t}>{t}{!listsReady || lists.some((l) => l.topic === t) ? "" : " (명단 없음)"}</option>)}
             </select>
             <button type="button" aria-label="다음 주제" className={`${btnGhostCls} !px-3`} onClick={() => move(1)}>›</button>
           </div>
         </div>
         <label className="text-xs text-[#8a99ad]">선정 월
           <select id="mate-list" className={`${inputCls} mt-1 min-w-[9em]`} value={list?.id || ""} onChange={(e) => setCur(e.target.value)}>
-            {ofTopic.length === 0 && <option value="">없음</option>}
+            {ofTopic.length === 0 && <option value="">{listsReady ? "없음" : "불러오는 중"}</option>}
             {ofTopic.map((l) => <option key={l.id} value={l.id}>{l.month} ({l.mates.length}명)</option>)}
           </select></label>
         <label className="text-xs text-[#8a99ad]">우리 블로그 누적 인용수
@@ -285,7 +287,7 @@ export default function MatePage() {
       <SelectionTiming className="mt-5" />
 
       <div className="mt-6">
-        {!list ? <Empty>{topic} 주제는 아직 저장된 명단이 없습니다. 명단은 매일 자동으로 모읍니다.</Empty> : (
+        {!list ? <Empty>{listsReady ? `${topic} 주제는 아직 저장된 명단이 없습니다. 명단은 매일 자동으로 모읍니다.` : "메이트 명단을 불러오는 중입니다."}</Empty> : (
           <>
             {oursN > 0 && (
               <div className="mb-5 grid gap-3 sm:grid-cols-3">

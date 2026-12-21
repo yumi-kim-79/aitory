@@ -13,7 +13,7 @@ export const PLANS: Record<Plan, { name: string; price: number; tagline: string 
   free: { name: "무료", price: 0, tagline: "분석과 추천은 기간 제한 없이 무료" },
   plus: { name: "플러스", price: 9900, tagline: "AI 채점을 넉넉하게, 고친 완성본까지" },
   pro: { name: "프로", price: 19900, tagline: "AI 초안 쓰기와 AI 이미지, 전체 기록" },
-  ultra: { name: "울트라", price: 24900, tagline: "이미지를 두 배로, 초안도 더 많이" },
+  ultra: { name: "울트라", price: 24900, tagline: "이미지 두 배, 채점·완성본·초안도 더 많이" },
 };
 
 export type QuotaKind = "blog" | "ai" | "keyword" | "trend" | "missing" | "rewrite" | "compose" | "image";
@@ -21,9 +21,9 @@ export interface QuotaRule { label: string; period: "day" | "month"; limits: Rec
 
 export const QUOTA: Record<QuotaKind, QuotaRule> = {
   blog: { label: "블로그 분석", period: "day", limits: { free: 3, plus: 30, pro: 100, ultra: 100 } },
-  ai: { label: "AI 정밀 채점", period: "day", limits: { free: 2, plus: 10, pro: 15, ultra: 15 } },
-  rewrite: { label: "AI 수정 완성본", period: "month", limits: { free: 0, plus: 30, pro: 60, ultra: 60 } },
-  compose: { label: "AI 초안 쓰기", period: "month", limits: { free: 0, plus: 0, pro: 30, ultra: 40 } },
+  ai: { label: "AI 정밀 채점", period: "day", limits: { free: 2, plus: 10, pro: 15, ultra: 20 } },
+  rewrite: { label: "AI 수정 완성본", period: "month", limits: { free: 0, plus: 30, pro: 60, ultra: 80 } },
+  compose: { label: "AI 초안 쓰기", period: "month", limits: { free: 0, plus: 0, pro: 30, ultra: 50 } },
   image: { label: "AI 이미지 만들기", period: "month", limits: { free: 0, plus: 0, pro: 25, ultra: 50 } },
   keyword: { label: "키워드 조회", period: "day", limits: { free: 30, plus: 30, pro: 30, ultra: 30 }, api: true },
   trend: { label: "트렌드 조회", period: "day", limits: { free: 60, plus: 60, pro: 60, ultra: 60 }, api: true },

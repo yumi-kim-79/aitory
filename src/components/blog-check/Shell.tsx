@@ -6,6 +6,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { AccessContext, AccessInfo, Bar, btnCls, btnGhostCls, Gauge, Skeleton, useApi } from "@/components/blog-check/ui";
 import { BcLink, useBcPathname } from "@/components/blog-check/site";
 import { planLabel } from "@/lib/blog-check/plans";
+import { bizLines, LEGAL_DOCS } from "@/lib/blog-check/legal-docs";
 
 interface Item { href: string; label: string }
 // 메뉴는 하는 일에 따라 다섯 묶음으로 나눈다. 위 줄에서 묶음을, 아래 줄에서 그 안의 화면을 고른다.
@@ -37,7 +38,7 @@ function Intro() {
   return (
     <div id="bc-intro" className="mx-auto max-w-5xl py-10 sm:py-14">
       <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,380px)]">
-        <div>
+        <div className="pf-rise">
           <p className="text-sm font-semibold text-[#22d3ee]">네이버 블로그 진단</p>
           <h1 className="mt-2 text-3xl font-bold leading-tight text-[#eef4fb] sm:text-[42px]">올리기 전에 점검하고,<br />올린 뒤에 확인하세요</h1>
           <p className="mt-4 max-w-xl text-[15px] leading-relaxed text-[#8a99ad]">블로그와 글을 같은 기준으로 채점해 점수와 고칠 곳을 알려 줍니다. 분석과 추천은 기간 제한 없이 무료입니다.</p>
@@ -48,7 +49,7 @@ function Intro() {
           </div>
         </div>
         {/* 결과 화면이 어떻게 생겼는지 보여 주는 예시 그림. 실제 블로그의 점수가 아니다. */}
-        <figure className="rounded-3xl border border-[rgba(138,153,173,0.2)] bg-[#131b28] p-6 shadow-xl" aria-label="글 진단 결과 예시">
+        <figure className="pf-rise-2 rounded-3xl border border-[rgba(138,153,173,0.2)] bg-[#131b28] p-6 shadow-xl" aria-label="글 진단 결과 예시">
           <figcaption className="flex items-center justify-between text-sm font-bold text-[#c8d3e0]">글 진단 결과<span className="rounded-md bg-[rgba(138,153,173,0.14)] px-2 py-0.5 text-[11px] font-medium text-[#8a99ad]">예시</span></figcaption>
           <div className="mx-auto mt-2 max-w-[240px]"><Gauge value={92} grade="A" /></div>
           <div className="mt-2">
@@ -59,7 +60,7 @@ function Intro() {
           <p className="mt-3 rounded-xl bg-[#0f1620] px-3.5 py-2.5 text-[13px] leading-relaxed text-[#c8d3e0]"><b className="text-[#fbbf24]">먼저 고칠 곳</b> · 제목에 검색어를 앞쪽에 두고 28자 안으로 줄여 보세요.</p>
         </figure>
       </div>
-      <ul className="mt-12 grid gap-4 sm:grid-cols-3">
+      <ul className="pf-rise-3 mt-12 grid gap-4 sm:grid-cols-3">
         {INTRO.map((it) => (
           <li key={it.label} className="rounded-2xl border border-[rgba(138,153,173,0.18)] bg-[#131b28] p-5">
             <h2 className="text-[15px] font-bold text-[#eef4fb]">{it.label}</h2>
@@ -108,8 +109,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   }, [loading, uid]);
   const kakao = process.env.NEXT_PUBLIC_BLOGCHECK_KAKAO_URL || "https://pf.kakao.com/_SqLmX/chat";
 
-  // 가이드 글과 요금제 안내는 로그인 없이 누구나 읽는다
-  const open = pathname.startsWith("/blog-check/guide") || pathname.startsWith("/blog-check/plan");
+  // 가이드 글, 요금제 안내, 약관 문서는 로그인 없이 누구나 읽는다
+  const open = ["guide", "plan", ...LEGAL_DOCS.map((d) => d.slug)].some((p) => pathname === `/blog-check/${p}` || pathname.startsWith(`/blog-check/${p}/`));
   const plan = acc?.access && !acc.admin ? acc.plan : null;
   const groups = acc?.admin ? GROUPS.map((g) => (g.label === "안내" ? { ...g, items: [...g.items, { href: "/blog-check/beta", label: "베타 사용자" }] } : g)) : GROUPS;
   const cur = groups.find((g) => g.items.some((m) => isOn(pathname, m.href)));
@@ -179,6 +180,16 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         </div>
       )}
       <AccessContext.Provider value={acc || { access: false, admin: false }}>{body}</AccessContext.Provider>
+      <footer id="pf-footer" className="mt-16 border-t border-[rgba(138,153,173,0.14)] pt-6 text-xs leading-relaxed text-[#8a99ad]">
+        <nav aria-label="약관과 안내" className="flex flex-wrap gap-x-5 gap-y-1.5">
+          {LEGAL_DOCS.map((d) => <BcLink key={d.slug} href={`/blog-check/${d.slug}`} className={`hover:text-[#eef4fb] ${d.slug === "privacy" ? "font-bold text-[#c8d3e0]" : ""}`}>{d.title}</BcLink>)}
+          <BcLink href="/blog-check/plan" className="hover:text-[#eef4fb]">요금제</BcLink>
+          <BcLink href="/blog-check/guide" className="hover:text-[#eef4fb]">가이드</BcLink>
+          {kakao && <a href={kakao} target="_blank" rel="noopener noreferrer" className="hover:text-[#eef4fb]">문의</a>}
+        </nav>
+        <p className="mt-3">{bizLines().join(" · ")}</p>
+        <p className="mt-1">포스트핏의 점수는 네이버 공식 점수가 아닌 참고 값이며, 포스트핏은 네이버와 관계없는 독립 서비스입니다.</p>
+      </footer>
     </div>
   );
 }

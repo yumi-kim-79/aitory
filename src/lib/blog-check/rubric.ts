@@ -1,5 +1,5 @@
 // 블로그 진단 채점 기준. 배점·사전·등급은 이 파일에서만 바꾼다.
-export const RUBRIC_VERSION = "2026-12-15 v1";
+export const RUBRIC_VERSION = "2026-12-21 v2"; // v2: 글 종류별 기준(kinds.ts)
 export const PASS_LINE = 90;
 export const LINE_CHARS = 70;
 
@@ -24,23 +24,23 @@ export interface RubricItem {
 }
 
 export const ITEMS: RubricItem[] = [
-  { id: "fpPerSec", axis: "experience", max: 10, by: "rule", label: "소제목마다 1인칭 문장 2개 이상" },
+  { id: "fpPerSec", axis: "experience", max: 10, by: "rule", label: "소제목마다 직접 겪은 1인칭 문장" },
   { id: "fpConcrete", axis: "experience", max: 10, by: "ai", label: "1인칭 문장이 구체적인 동작·확인·판단을 담음" },
-  { id: "photos", axis: "experience", max: 5, by: "rule", label: "사진·캡처 자리 10장 안팎 (6장 미만 감점)" },
+  { id: "photos", axis: "experience", max: 5, by: "rule", label: "사진·캡처 수 (기준은 글 종류마다 다름)" },
   { id: "drafts", axis: "experience", max: 5, by: "rule", label: "경험 초안 표시 3~4곳(발행 전) / 모두 정리(발행 후)" },
-  { id: "factsRule", axis: "expertise", max: 5, by: "rule", label: "소제목마다 숫자·날짜·버전·메뉴 경로" },
+  { id: "factsRule", axis: "expertise", max: 5, by: "rule", label: "소제목마다 확인할 수 있는 구체 사실" },
   { id: "factsAi", axis: "expertise", max: 5, by: "ai", label: "구체 사실이 정확하고 쓸모 있음", noKw: 7.7 },
-  { id: "why", axis: "expertise", max: 5, by: "ai", label: "\"왜 이렇게 되나\" 원리 설명 단락", noKw: 7.7 },
+  { id: "why", axis: "expertise", max: 5, by: "ai", label: "이유·원리를 설명하는 단락", noKw: 7.7 },
   { id: "terms", axis: "expertise", max: 3, by: "ai", label: "낯선 용어를 처음 나올 때 풀어 줌", noKw: 4.6 },
   { id: "answers", axis: "expertise", max: 7, by: "ai", label: "대표 답 항목이 모두 들어 있음", noKw: 0 },
   { id: "summary", axis: "readability", max: 4, by: "rule", label: "3줄 요약과 끝 정리" },
-  { id: "structure", axis: "readability", max: 4, by: "rule", label: "문단 3줄 이내, 소제목 4~6개" },
-  { id: "order", axis: "readability", max: 6, by: "rule", label: "소제목마다 순서 표현 2개 이상" },
+  { id: "structure", axis: "readability", max: 4, by: "rule", label: "문단 3줄 이내, 알맞은 소제목 수" },
+  { id: "order", axis: "readability", max: 6, by: "rule", label: "소제목마다 순서 표현 2개 이상 (따라 하는 글만)" },
   { id: "flow", axis: "readability", max: 6, by: "ai", label: "목록·표 사용, 반복 없음, 자연스러운 연결" },
   { id: "sources", axis: "accuracy", max: 6, by: "ai", label: "출처 없는 수치 없음, 기준 날짜 있음" },
   { id: "noFake", axis: "accuracy", max: 6, by: "ai", label: "지어낸 경험으로 보이는 문장 없음" },
   { id: "hype", axis: "accuracy", max: 3, by: "rule", label: "과장 표현 없음" },
-  { id: "tLen", axis: "title", max: 4, by: "rule", label: "공백 포함 20자 이내" },
+  { id: "tLen", axis: "title", max: 4, by: "rule", label: "제목 길이 (기준은 글 종류마다 다름)" },
   { id: "tChar", axis: "title", max: 3, by: "rule", label: "특수문자 없음" },
   { id: "tKw", axis: "title", max: 3, by: "rule", label: "검색어가 맨 앞에 그대로" },
 ];

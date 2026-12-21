@@ -6,6 +6,9 @@ import { AiResult, buildAnswerItemsPrompt, buildScoringPrompt, parseJsonLoose, S
 import { bumpClaudeUsage, naverSearch, naverSearchReady } from "@/lib/blog-check/naver";
 import { AxisKey, RUBRIC_VERSION } from "@/lib/blog-check/rubric";
 import { fetchNaverPost, resolvePostUrl } from "@/lib/blog-check/naver-blog";
+import { detectBlog, PLATFORMS, PlatformKey } from "@/lib/blog-check/platforms";
+import { fetchWebPost, SeoFacts } from "@/lib/blog-check/web-post";
+import { seoCheck } from "@/lib/blog-check/seo-check";
 
 export const maxDuration = 120;
 
@@ -29,22 +32,52 @@ export async function POST(request: Request) {
   const auth = await requireAccess(request);
   if (auth instanceof Response) return auth;
 
-  const body = (await request.json()) as DraftInput & { url?: string; useAi?: boolean; save?: boolean };
+  const body = (await request.json()) as DraftInput & { url?: string; useAi?: boolean; save?: boolean; platform?: string };
+  // 어느 플랫폼 글인지: 주소가 있으면 주소로, 없으면 화면에서 고른 값으로 정한다
+  let platform: PlatformKey = body.platform && body.platform in PLATFORMS ? (body.platform as PlatformKey) : "naver";
+  let seoFacts: SeoFacts | null = null;
   // 발행 후 진단은 글 주소만 있어도 된다: 본문과 사진 수를 직접 읽어 온다
   let fetchedBody = "";
   if (!body.body?.trim() && body.url) {
     const ref = await resolvePostUrl(body.url);
-    if (!ref) return Response.json({ error: "글 하나의 주소를 넣어 주세요. 예: blog.naver.com/아이디/글번호 (블로그 첫 화면 주소로는 진단할 수 없습니다)" }, { status: 400 });
-    body.url = `https://blog.naver.com/${ref.blogId}/${ref.logNo}`;
-    try {
-      const post = await fetchNaverPost(ref.blogId, ref.logNo);
-      fetchedBody = post.text;
-      body.body = post.text;
-      if (!body.title?.trim()) body.title = post.title;
-      if (body.photosManual == null) body.photosManual = post.photos;
-      body.stage = "post";
-    } catch (e) {
-      return Response.json({ error: e instanceof Error ? e.message : String(e) }, { status: 502 });
+    const other = ref ? null : detectBlog(body.url);
+    if (ref) {
+      platform = "naver";
+      body.url = `https://blog.naver.com/${ref.blogId}/${ref.logNo}`;
+      try {
+        const post = await fetchNaverPost(ref.blogId, ref.logNo);
+        fetchedBody = post.text;
+        body.body = post.text;
+        if (!body.title?.trim()) body.title = post.title;
+        if (body.photosManual == null) body.photosManual = post.photos;
+        body.stage = "post";
+      } catch (e) {
+        return Response.json({ error: e instanceof Error ? e.message : String(e) }, { status: 502 });
+      }
+    } else if (other && other.platform !== "naver") {
+      // 네이버 밖의 글(티스토리, 워드프레스 등): 공개 글 화면을 읽는다
+      try {
+        const post = await fetchWebPost(body.url);
+        platform = post.platform;
+        seoFacts = post.seo;
+        body.url = post.url;
+        fetchedBody = post.text;
+        body.body = post.text;
+        if (!body.title?.trim()) body.title = post.title;
+        if (body.photosManual == null) body.photosManual = post.photos;
+        body.stage = "post";
+      } catch (e) {
+        return Response.json({ error: e instanceof Error ? e.message : String(e) }, { status: 502 });
+      }
+    } else {
+      return Response.json({ error: "글 하나의 주소를 넣어 주세요. 예: blog.naver.com/아이디/글번호, 이름.tistory.com/123 (블로그 첫 화면 주소로는 진단할 수 없습니다)" }, { status: 400 });
+    }
+  } else if (body.url) {
+    const known = detectBlog(body.url);
+    if (known) platform = known.platform;
+    // 본문을 이미 받았어도, 올린 글이면 글 화면을 읽어 요약문·사진 설명글 같은 검색 관련 값을 본다
+    if (known && known.platform !== "naver" && body.stage === "post") {
+      try { const post = await fetchWebPost(body.url); platform = post.platform; seoFacts = post.seo; } catch { /* 못 읽으면 글 내용만으로 점검한다 */ }
     }
   }
   if (!body.title?.trim() || !body.body?.trim()) return Response.json({ error: "제목과 본문을 넣어 주세요. 이미 올린 글은 글 주소만 넣어도 됩니다." }, { status: 400 });
@@ -74,9 +107,9 @@ export async function POST(request: Request) {
               const tops = await naverSearch("blog", input.keyword, "sim", 100);
               answerItems = parseJsonLoose<string[]>(await ask(buildAnswerItemsPrompt(input.keyword, tops.slice(0, 10)), undefined, 500), "[");
               if (input.stage === "post" && body.url) {
-                const logNo = body.url.match(/(\d{9,})/)?.[1];
+                const logNo = platform === "naver" ? body.url.match(/(\d{9,})/)?.[1] : undefined;
                 const idx = logNo ? tops.findIndex((t) => t.link.includes(logNo)) : -1;
-                rank = idx >= 0 ? idx + 1 : null;
+                if (platform === "naver") rank = idx >= 0 ? idx + 1 : null;
               }
             } catch (e) {
               notes.push("대표 답 수집 실패: " + (e instanceof Error ? e.message : String(e)));
@@ -96,8 +129,10 @@ export async function POST(request: Request) {
           .filter((f) => f?.reason)
           .map((f) => ({ axis: f.axis as AxisKey, by: "ai" as const, reason: f.reason, quote: f.quote && bodyN.includes(norm(f.quote).slice(0, 25)) ? f.quote : undefined, fix: f.fix || undefined, ask: f.ask || undefined }));
         const findings = [...rule.findings, ...aiFindings];
+        // 구글·다음으로 읽히는 플랫폼의 글은 구글 기준 점검을 함께 낸다
+        const seo = PLATFORMS[platform].engine === "google" ? seoCheck({ title: input.title, body: rule.cleanText, keyword: input.keyword, heads: rule.metrics.heads, seo: seoFacts }) : null;
         const result = {
-          id: "", fetchedBody,
+          id: "", fetchedBody, platform, seo,
           stage: input.stage, title: input.title, keyword: input.keyword || "", kind: input.kind || "", url: body.url || "",
           total: summary.total, grade: summary.grade, axes: summary.axes, items: summary.items, ai: summary.ai,
           findings, metrics: rule.metrics, sections: rule.sections,
