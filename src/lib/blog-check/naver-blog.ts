@@ -383,3 +383,24 @@ export async function fetchBlogBasics(blogId: string): Promise<NaverBlogBasics> 
   }
   return out;
 }
+
+/** 최근 며칠의 일별 방문자 수(네이버 블로그 공개 화면의 방문자 그래프). 오늘은 진행 중인 값이고 어제까지는 확정값이다. */
+export async function fetchVisitorsByDay(blogId: string): Promise<{ date: string; count: number }[]> {
+  for (const ext of ["naver", "nhn"]) {
+    try {
+      const res = await fetch(`https://blog.naver.com/NVisitorgp4Ajax.${ext}?blogId=${blogId}`, {
+        headers: { "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36", Referer: `https://blog.naver.com/${blogId}`, Accept: "*/*" },
+        cache: "no-store",
+      });
+      const xml = await res.text();
+      const days: { date: string; count: number }[] = [];
+      for (const tag of xml.match(/<visitorcnt\b[^>]*>/gi) || []) {
+        const id = tag.match(/\bid=["'](\d{8})["']/)?.[1];
+        const cnt = tag.match(/\bcnt=["'](\d+)["']/)?.[1];
+        if (id && cnt) days.push({ date: `${id.slice(0, 4)}-${id.slice(4, 6)}-${id.slice(6)}`, count: Number(cnt) });
+      }
+      if (days.length) return days.sort((x, y) => x.date.localeCompare(y.date));
+    } catch { /* 다음 주소로 */ }
+  }
+  return [];
+}
