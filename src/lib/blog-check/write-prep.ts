@@ -78,11 +78,9 @@ export async function suggestIdeas(seedsIn: string[], myTitles: string[], now = 
   const pool = new Map<string, AdKeyword & { seed: string }>();
   for (const seed of seeds) {
     try {
-      const rel = (await adKeywords(seed)).filter((k) => k.total >= 300 && k.total <= 200000 && k.keyword.length >= 2 && !wrote(k.keyword));
-      // 연관 검색어 응답은 관련 높은 순으로 온다. 앞쪽 40개 안에서 씨앗 낱말이 들어간 검색어를 검색량 순으로 먼저 고른다.
-      // 씨앗 낱말이 없는 검색어는 주제에서 벗어나기 쉬워 씨앗마다 2개까지만 넣는다.
-      const top = rel.slice(0, 40).sort((a, b) => b.total - a.total), has = (k: AdKeyword) => norm(k.keyword).includes(norm(seed));
-      const picked = [...top.filter(has), ...top.filter((k) => !has(k)).slice(0, 2)].slice(0, 7);
+      // 씨앗 낱말이 들어간 연관 검색어만 쓴다(응답 전체에서 검색량 순). 씨앗이 없는 검색어는 주제에서 벗어나기 쉬워 뺀다.
+      const has = (k: AdKeyword) => norm(k.keyword).includes(norm(seed)) && norm(k.keyword) !== norm(seed);
+      const picked = (await adKeywords(seed)).filter((k) => k.total >= 100 && k.total <= 200000 && has(k) && !wrote(k.keyword)).sort((x, y) => y.total - x.total).slice(0, 7);
       if (!picked.length) notes.push(`${seed}: 맞는 연관 검색어가 없습니다`);
       picked.forEach((k) => { if (!pool.has(norm(k.keyword))) pool.set(norm(k.keyword), { ...k, seed }); });
     } catch (e) { notes.push(`${seed}: ${e instanceof Error ? e.message : String(e)}`); }
