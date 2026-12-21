@@ -211,7 +211,9 @@ export async function computeReadiness(blogId: string, topicIn: string, opts: { 
   const kw = known.reduce((s, p) => s + p.weight, 0);
   const score = kw ? r1((known.reduce((s, p) => s + p.weight * (p.ratio as number), 0) / kw) * 100) : 0;
   const todos = parts.filter((p) => p.todo && p.ratio != null).sort((a, b) => b.weight * (1 - (b.ratio as number)) - a.weight * (1 - (a.ratio as number))).map((p) => p.todo as string);
-  const lv = levelOf(score);
+  // 선정은 인용수로 정해지므로, 인용수를 모르는 채로 높은 점수가 나와도 "선정권"이라고 하지 않는다
+  const noCite = parts.find((p) => p.key === "cite")?.ratio == null;
+  const lv = noCite && score >= 70 ? { level: "인용수 확인 필요", note: "인용수를 빼고 보면 메이트 블로그들과 비슷합니다. 다만 선정은 인용수로 정해지니, 이번 달 인용수를 넣어 실제 거리를 확인하세요." } : levelOf(score);
   return {
     blogId, blogName: basics.blogName || basics.nickname || blogId, topic, isMate,
     score, estimated: known.length < parts.length, level: lv.level, levelNote: lv.note,
