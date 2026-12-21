@@ -94,7 +94,7 @@ ${row("발행한 글", `${r.posts.count}편 (그 전 7일 ${r.posts.before}편)`
 </table></div>
 <div style="background:#fff;border-radius:14px;padding:16px 20px;margin-bottom:14px"><h2 style="font-size:16px;margin:0 0 10px">다음 주 할 일</h2><ol style="margin:0;padding-left:20px;font-size:14px;line-height:1.6">${list(r.todos)}</ol></div>
 ${r.posts.titles.length ? `<div style="background:#fff;border-radius:14px;padding:16px 20px;margin-bottom:14px"><h2 style="font-size:16px;margin:0 0 10px">이번에 올린 글</h2><ul style="margin:0;padding-left:20px;font-size:14px;line-height:1.6">${list(r.posts.titles)}</ul></div>` : ""}
-<p style="text-align:center;margin:20px 0"><a href="${esc(siteUrl)}/blog-check/report" style="display:inline-block;background:#0891b2;color:#fff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:10px;font-size:15px">리포트 자세히 보기</a></p>
+<p style="text-align:center;margin:20px 0"><a href="${esc(siteUrl)}/report" style="display:inline-block;background:#0891b2;color:#fff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:10px;font-size:15px">리포트 자세히 보기</a></p>
 <p style="font-size:12px;color:#98a2b3;line-height:1.6;text-align:center">주간 리포트 메일을 켜 두셔서 보내 드립니다. 그만 받으려면 주간 리포트 화면에서 메일 받기를 꺼 주세요.</p>
 </div></body></html>`;
 }

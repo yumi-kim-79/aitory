@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useState } from "react";
-import Link from "next/link";
+import { BcLink as Link } from "@/components/blog-check/site";
 import { Bar, btnCls, btnGhostCls, Card, Empty, Gauge, GradeBadge, inputCls, Radar, SelectionTiming, useApi, C } from "@/components/blog-check/ui";
 import type { BlogDiagnosis, IndexScore, ManualStats } from "@/lib/blog-check/blog-score";
 import type { PostFix } from "@/lib/blog-check/fixes";

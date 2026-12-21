@@ -1,0 +1,632 @@
+diff --git a/next.config.ts b/next.config.ts
+index afa6c17..d84457b 100644
+--- a/next.config.ts
++++ b/next.config.ts
+@@ -1,5 +1,11 @@
+ import type { NextConfig } from "next";
+ 
++// 포스트핏(postfit.kr)은 같은 코드를 NEXT_PUBLIC_SITE=postfit 으로 빌드해 Firebase App Hosting 에 올린다.
++const POSTFIT = process.env.NEXT_PUBLIC_SITE === "postfit";
++const POSTFIT_URL = "https://postfit.kr";
++// 이 주소로 들어온 /blog-check 는 포스트핏으로 넘긴다(즐겨찾기·메일·북마클릿의 옛 주소가 계속 통하게)
++const AITORY_HOST = "aitory.vercel.app";
++
+ const nextConfig: NextConfig = {
+   async headers() {
+     return [
+@@ -18,6 +24,32 @@ const nextConfig: NextConfig = {
+       },
+     ];
+   },
++  async redirects() {
++    if (POSTFIT) {
++      // 포스트핏에서는 긴 주소(/blog-check/…)를 짧은 주소로 바꿔 준다
++      return [
++        { source: "/blog-check", destination: "/", permanent: true },
++        { source: "/blog-check/:path*", destination: "/:path*", permanent: true },
++      ];
++    }
++    const has = [{ type: "host" as const, value: AITORY_HOST }];
++    return [
++      { source: "/blog-check", has, destination: POSTFIT_URL + "/", permanent: false },
++      { source: "/blog-check/:path*", has, destination: POSTFIT_URL + "/:path*", permanent: false },
++    ];
++  },
++  async rewrites() {
++    if (!POSTFIT) return [];
++    // 포스트핏에서는 블로그 진단 화면만 보여 준다. 로그인(/auth)·약관(/legal)·API 는 그대로 쓴다.
++    return {
++      beforeFiles: [
++        { source: "/", destination: "/blog-check" },
++        { source: "/:path((?!api/|_next/|auth/|legal/|blog-check/|.*\\.[a-zA-Z0-9]+$).+)", destination: "/blog-check/:path" },
++      ],
++      afterFiles: [],
++      fallback: [],
++    };
++  },
+ };
+ 
+ export default nextConfig;
+diff --git a/src/app/api/blog-check/report/route.ts b/src/app/api/blog-check/report/route.ts
+index 805803d..358fe4e 100644
+--- a/src/app/api/blog-check/report/route.ts
++++ b/src/app/api/blog-check/report/route.ts
+@@ -1,10 +1,12 @@
++import { POSTFIT_URL } from "@/lib/blog-check/site";
+ import { requireAccess, scopedDocs } from "@/lib/blog-check/guard";
+ import { getPrefs } from "@/lib/blog-check/prefs";
+ import { buildWeeklyReport, reportHtml, reportSubject } from "@/lib/blog-check/report";
+ import { mailReady, sendMail } from "@/lib/blog-check/mail";
+ 
+ export const maxDuration = 60;
+-const site = (request: Request) => process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin;
++// 메일 속 단추는 늘 포스트핏 주소로 건다
++const site = () => POSTFIT_URL;
+ 
+ /** 지금까지의 7일을 묶은 리포트 미리보기와 지난 리포트 목록. */
+ export async function GET(request: Request) {
+@@ -31,7 +33,7 @@ export async function POST(request: Request) {
+     if (!prefs.blogId) return Response.json({ error: "먼저 내 블로그를 정해 주세요." }, { status: 400 });
+     if (!mailReady()) return Response.json({ error: "메일 발송 서비스가 아직 연결되지 않았습니다." }, { status: 503 });
+     const report = await buildWeeklyReport(auth, prefs);
+-    const sent = await sendMail(prefs.email || auth.email, reportSubject(report), reportHtml(report, site(request)));
++    const sent = await sendMail(prefs.email || auth.email, reportSubject(report), reportHtml(report, site()));
+     if (!sent.ok) return Response.json({ error: sent.error }, { status: 502 });
+     return Response.json({ success: true, to: prefs.email || auth.email });
+   } catch (error) {
+diff --git a/src/app/api/cron/blog-check-users/route.ts b/src/app/api/cron/blog-check-users/route.ts
+index ff362cf..b8bbc28 100644
+--- a/src/app/api/cron/blog-check-users/route.ts
++++ b/src/app/api/cron/blog-check-users/route.ts
+@@ -1,3 +1,4 @@
++import { POSTFIT_URL } from "@/lib/blog-check/site";
+ import { adminDb } from "@/lib/firebase-admin";
+ import { allPrefs } from "@/lib/blog-check/prefs";
+ import { runWatchJob } from "@/lib/blog-check/watch";
+@@ -26,7 +27,7 @@ export async function GET(request: Request) {
+     const reports = { built: 0, mailed: 0, failed: 0 };
+     if (kst.getUTCDay() === 1 || new URL(request.url).searchParams.get("report") === "1") {
+       const yesterday = new Date(kst.getTime() - 86400000).toISOString().slice(0, 10);
+-      const site = process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin;
++      const site = POSTFIT_URL;
+       for (const p of prefs) {
+         if (Date.now() - started > 52000) break;
+         const id = `${p.uid}_${yesterday}`;
+diff --git a/src/app/blog-check/guide/grade/page.tsx b/src/app/blog-check/guide/grade/page.tsx
+index fd3a3fc..c1c459c 100644
+--- a/src/app/blog-check/guide/grade/page.tsx
++++ b/src/app/blog-check/guide/grade/page.tsx
+@@ -4,7 +4,7 @@ import { GuideArticleView } from "@/components/blog-check/GuideArticle";
+ import { guideBySlug } from "@/lib/blog-check/guide";
+ 
+ const article = guideBySlug("grade");
+-export const metadata: Metadata = { title: article ? `${article.title} | Aitory 블로그 진단` : "가이드", description: article?.summary };
++export const metadata: Metadata = { title: article ? `${article.title} | 포스트핏` : "가이드", description: article?.summary };
+ 
+ export default function Page() {
+   if (!article) notFound();
+diff --git a/src/app/blog-check/guide/mate-fit/page.tsx b/src/app/blog-check/guide/mate-fit/page.tsx
+index 9ad8bd9..a474587 100644
+--- a/src/app/blog-check/guide/mate-fit/page.tsx
++++ b/src/app/blog-check/guide/mate-fit/page.tsx
+@@ -4,7 +4,7 @@ import { GuideArticleView } from "@/components/blog-check/GuideArticle";
+ import { guideBySlug } from "@/lib/blog-check/guide";
+ 
+ const article = guideBySlug("mate-fit");
+-export const metadata: Metadata = { title: article ? `${article.title} | Aitory 블로그 진단` : "가이드", description: article?.summary };
++export const metadata: Metadata = { title: article ? `${article.title} | 포스트핏` : "가이드", description: article?.summary };
+ 
+ export default function Page() {
+   if (!article) notFound();
+diff --git a/src/app/blog-check/guide/optimize/page.tsx b/src/app/blog-check/guide/optimize/page.tsx
+index fb9dd52..0eae07f 100644
+--- a/src/app/blog-check/guide/optimize/page.tsx
++++ b/src/app/blog-check/guide/optimize/page.tsx
+@@ -4,7 +4,7 @@ import { GuideArticleView } from "@/components/blog-check/GuideArticle";
+ import { guideBySlug } from "@/lib/blog-check/guide";
+ 
+ const article = guideBySlug("optimize");
+-export const metadata: Metadata = { title: article ? `${article.title} | Aitory 블로그 진단` : "가이드", description: article?.summary };
++export const metadata: Metadata = { title: article ? `${article.title} | 포스트핏` : "가이드", description: article?.summary };
+ 
+ export default function Page() {
+   if (!article) notFound();
+diff --git a/src/app/blog-check/guide/page.tsx b/src/app/blog-check/guide/page.tsx
+index c139a5c..bb32454 100644
+--- a/src/app/blog-check/guide/page.tsx
++++ b/src/app/blog-check/guide/page.tsx
+@@ -1,8 +1,8 @@
+ import type { Metadata } from "next";
+-import Link from "next/link";
++import { BcLink as Link } from "@/components/blog-check/site";
+ import { GUIDES } from "@/lib/blog-check/guide";
+ 
+-export const metadata: Metadata = { title: "블로그 진단 가이드 | Aitory", description: "블로그 진단 점수가 어떻게 계산되는지, 항목마다 무엇을 하면 만점인지 설명합니다." };
++export const metadata: Metadata = { title: "블로그 진단 가이드 | 포스트핏", description: "블로그 진단 점수가 어떻게 계산되는지, 항목마다 무엇을 하면 만점인지 설명합니다." };
+ 
+ export default function GuideIndex() {
+   return (
+diff --git a/src/app/blog-check/guide/post/page.tsx b/src/app/blog-check/guide/post/page.tsx
+index 6595676..f38d017 100644
+--- a/src/app/blog-check/guide/post/page.tsx
++++ b/src/app/blog-check/guide/post/page.tsx
+@@ -4,7 +4,7 @@ import { GuideArticleView } from "@/components/blog-check/GuideArticle";
+ import { guideBySlug } from "@/lib/blog-check/guide";
+ 
+ const article = guideBySlug("post");
+-export const metadata: Metadata = { title: article ? `${article.title} | Aitory 블로그 진단` : "가이드", description: article?.summary };
++export const metadata: Metadata = { title: article ? `${article.title} | 포스트핏` : "가이드", description: article?.summary };
+ 
+ export default function Page() {
+   if (!article) notFound();
+diff --git a/src/app/blog-check/layout.tsx b/src/app/blog-check/layout.tsx
+index 892dfce..15a1cd7 100644
+--- a/src/app/blog-check/layout.tsx
++++ b/src/app/blog-check/layout.tsx
+@@ -1,70 +1,19 @@
+-"use client";
++import type { Metadata } from "next";
++import Shell from "@/components/blog-check/Shell";
++import { IS_POSTFIT, POSTFIT_URL } from "@/lib/blog-check/site";
+ 
+-import Link from "next/link";
+-import { usePathname } from "next/navigation";
+-import { useEffect, useState } from "react";
+-import { useAuth } from "@/contexts/AuthContext";
+-import { AccessContext, AccessInfo, useApi } from "@/components/blog-check/ui";
++const DESC = "네이버 블로그와 글을 발행 전후로 진단해 점수와 고칠 곳을 알려 줍니다";
++const TITLE = "포스트핏 - 네이버 블로그 진단";
+ 
+-const MENU = [
+-  { href: "/blog-check", label: "블로그 분석" },
+-  { href: "/blog-check/keyword", label: "키워드 분석" },
+-  { href: "/blog-check/trend", label: "트렌드 분석" },
+-  { href: "/blog-check/write", label: "글쓰기 준비" },
+-  { href: "/blog-check/draft", label: "글 진단" },
+-  { href: "/blog-check/posts", label: "내 글 관리" },
+-  { href: "/blog-check/mate", label: "메이트 분석" },
+-  { href: "/blog-check/ready", label: "메이트 준비도" },
+-  { href: "/blog-check/citation", label: "인용 추적" },
+-  { href: "/blog-check/report", label: "주간 리포트" },
+-  { href: "/blog-check/guide", label: "가이드" },
+-];
++export const metadata: Metadata = IS_POSTFIT
++  ? {
++      metadataBase: new URL(POSTFIT_URL),
++      title: TITLE,
++      description: DESC,
++      openGraph: { siteName: "포스트핏", title: TITLE, description: DESC, url: POSTFIT_URL, locale: "ko_KR", type: "website" },
++    }
++  : { title: "네이버 블로그 진단 | Aitory", description: DESC };
+ 
+ export default function BlogCheckLayout({ children }: { children: React.ReactNode }) {
+-  const pathname = usePathname();
+-  const { user, loading } = useAuth();
+-  const api = useApi();
+-  // 권한은 서버에 물어본다: 관리자이거나 베타 사용자 명단에 있는 계정만 쓸 수 있다
+-  const [acc, setAcc] = useState<AccessInfo | null>(null);
+-  // 서버가 주는 회원 정보에는 uid 대신 id가 오므로 이메일로 로그인 여부를 본다
+-  const uid = user?.email;
+-  useEffect(() => {
+-    if (!uid) return;
+-    let alive = true;
+-    api("/api/blog-check/me").then((r) => r.json()).then((j) => { if (alive) setAcc({ access: !!j.access, admin: !!j.admin, limits: j.limits ?? null, used: j.used ?? null }); }).catch(() => { if (alive) setAcc({ access: false, admin: false }); });
+-    return () => { alive = false; };
+-  }, [uid, api]);
+-  const kakao = process.env.NEXT_PUBLIC_BLOGCHECK_KAKAO_URL || "https://pf.kakao.com/_SqLmX/chat";
+-
+-  // 가이드 글은 로그인 없이 누구나 읽는다
+-  const open = pathname.startsWith("/blog-check/guide");
+-  let body: React.ReactNode = children;
+-  if (open) body = children;
+-  else if (loading) body = <p className="py-20 text-center text-sm text-[#8a99ad]">불러오는 중</p>;
+-  else if (!user) body = <p className="py-20 text-center text-[#8a99ad]">로그인이 필요합니다. <Link href="/auth/signin" className="text-[#22d3ee] underline">로그인</Link></p>;
+-  else if (!acc) body = <p className="py-20 text-center text-sm text-[#8a99ad]">불러오는 중</p>;
+-  else if (!acc.access) body = (
+-    <div className="mx-auto max-w-lg py-20 text-center">
+-      <p className="text-lg font-bold text-[#eef4fb]">지금은 베타 사용자만 쓸 수 있습니다</p>
+-      <p className="mt-3 text-sm leading-relaxed text-[#8a99ad]">카카오톡 채널로 베타 사용을 신청해 주세요. 신청할 때 <b className="text-[#eef4fb]">{user.email}</b> 이메일을 알려 주시면 이 계정으로 바로 쓸 수 있게 열어 드립니다.</p>
+-      {kakao && <a href={kakao} target="_blank" rel="noopener noreferrer" className="mt-6 inline-flex min-h-[44px] items-center rounded-xl bg-[#fee500] px-6 text-[15px] font-bold text-[#191600]">카카오톡 채널로 신청하기</a>}
+-    </div>
+-  );
+-
+-  return (
+-    <div className="mx-auto w-full max-w-6xl px-4 pb-20">
+-      <nav className="-mx-4 flex gap-1 overflow-x-auto border-b border-[rgba(138,153,173,0.14)] px-4" aria-label="블로그 진단 메뉴">
+-        {[...MENU, ...(acc?.admin ? [{ href: "/blog-check/beta", label: "베타 사용자" }] : [])].map((m) => {
+-          const on = m.href === "/blog-check" ? pathname === m.href : pathname === m.href || pathname.startsWith(m.href + "/");
+-          return (
+-            <Link key={m.href} href={m.href} aria-current={on ? "page" : undefined}
+-              className={`flex-none border-b-2 px-4 py-3.5 text-[15px] font-semibold transition-colors ${on ? "border-[#22d3ee] text-[#22d3ee]" : "border-transparent text-[#8a99ad] hover:text-[#eef4fb]"}`}>
+-              {m.label}
+-            </Link>
+-          );
+-        })}
+-      </nav>
+-      <AccessContext.Provider value={acc || { access: false, admin: false }}>{body}</AccessContext.Provider>
+-    </div>
+-  );
++  return <Shell>{children}</Shell>;
+ }
+diff --git a/src/app/blog-check/page.tsx b/src/app/blog-check/page.tsx
+index b38f36e..4b7eb08 100644
+--- a/src/app/blog-check/page.tsx
++++ b/src/app/blog-check/page.tsx
+@@ -1,7 +1,7 @@
+ "use client";
+ 
+ import { Fragment, useEffect, useState } from "react";
+-import Link from "next/link";
++import { BcLink as Link } from "@/components/blog-check/site";
+ import { Bar, btnCls, btnGhostCls, Card, Empty, Gauge, GradeBadge, inputCls, Radar, SelectionTiming, useApi, C } from "@/components/blog-check/ui";
+ import type { BlogDiagnosis, IndexScore, ManualStats } from "@/lib/blog-check/blog-score";
+ import type { PostFix } from "@/lib/blog-check/fixes";
+diff --git a/src/app/blog-check/posts/page.tsx b/src/app/blog-check/posts/page.tsx
+index 48cf7eb..a11ce8a 100644
+--- a/src/app/blog-check/posts/page.tsx
++++ b/src/app/blog-check/posts/page.tsx
+@@ -1,6 +1,6 @@
+ "use client";
+ 
+-import Link from "next/link";
++import { BcLink as Link } from "@/components/blog-check/site";
+ import { useCallback, useEffect, useState } from "react";
+ import { btnCls, btnGhostCls, C, Card, Empty, GradeBadge, inputCls, useApi } from "@/components/blog-check/ui";
+ import { errBox, useMyBlog } from "@/components/blog-check/my-blog";
+diff --git a/src/app/blog-check/ready/page.tsx b/src/app/blog-check/ready/page.tsx
+index 945aa37..f8c59ba 100644
+--- a/src/app/blog-check/ready/page.tsx
++++ b/src/app/blog-check/ready/page.tsx
+@@ -1,6 +1,6 @@
+ "use client";
+ 
+-import Link from "next/link";
++import { BcLink as Link } from "@/components/blog-check/site";
+ import { useEffect, useState } from "react";
+ import { btnCls, C, Card, Empty, Gauge, inputCls, scoreColor, SelectionTiming, useApi } from "@/components/blog-check/ui";
+ import { errBox, noteBox, useMyBlog } from "@/components/blog-check/my-blog";
+diff --git a/src/app/blog-check/report/page.tsx b/src/app/blog-check/report/page.tsx
+index 405b6fc..c023858 100644
+--- a/src/app/blog-check/report/page.tsx
++++ b/src/app/blog-check/report/page.tsx
+@@ -1,6 +1,6 @@
+ "use client";
+ 
+-import Link from "next/link";
++import { BcLink as Link } from "@/components/blog-check/site";
+ import { useCallback, useEffect, useState } from "react";
+ import { btnCls, btnGhostCls, C, Card, Empty, inputCls, useApi } from "@/components/blog-check/ui";
+ import { errBox, noteBox } from "@/components/blog-check/my-blog";
+diff --git a/src/app/blog-check/trend/page.tsx b/src/app/blog-check/trend/page.tsx
+index c998afd..034ab65 100644
+--- a/src/app/blog-check/trend/page.tsx
++++ b/src/app/blog-check/trend/page.tsx
+@@ -1,7 +1,7 @@
+ "use client";
+ 
+ import { useEffect, useState } from "react";
+-import Link from "next/link";
++import { BcLink as Link } from "@/components/blog-check/site";
+ import { btnCls, Card, Empty, inputCls, useApi } from "@/components/blog-check/ui";
+ 
+ interface Kw { title: string; traffic: string }
+diff --git a/src/app/blog-check/write/page.tsx b/src/app/blog-check/write/page.tsx
+index 87298b4..5763d01 100644
+--- a/src/app/blog-check/write/page.tsx
++++ b/src/app/blog-check/write/page.tsx
+@@ -1,6 +1,6 @@
+ "use client";
+ 
+-import Link from "next/link";
++import { BcLink as Link } from "@/components/blog-check/site";
+ import { useEffect, useState } from "react";
+ import { btnCls, btnGhostCls, C, Card, Empty, inputCls, scoreColor, useApi } from "@/components/blog-check/ui";
+ import { errBox, noteBox, useMyBlog } from "@/components/blog-check/my-blog";
+diff --git a/src/app/layout.tsx b/src/app/layout.tsx
+index 3bec3a0..9e236e5 100644
+--- a/src/app/layout.tsx
++++ b/src/app/layout.tsx
+@@ -3,6 +3,7 @@ import { Space_Grotesk, Noto_Sans_KR } from "next/font/google";
+ import "./globals.css";
+ import Header from "@/components/Header";
+ import { AuthProvider } from "@/contexts/AuthContext";
++import { IS_POSTFIT } from "@/lib/blog-check/site";
+ 
+ const spaceGrotesk = Space_Grotesk({
+   variable: "--font-space",
+@@ -16,10 +17,10 @@ const notoSansKr = Noto_Sans_KR({
+   weight: ["400", "500", "700", "900"],
+ });
+ 
+-export const metadata: Metadata = {
+-  title: "Aitory - AI 업무 자동화 플랫폼",
+-  description: "AI가 당신의 업무를 대신합니다",
+-};
++// 포스트핏(postfit.kr)으로 빌드하면 로그인·약관 화면에도 포스트핏 이름이 붙는다
++export const metadata: Metadata = IS_POSTFIT
++  ? { title: "포스트핏", description: "네이버 블로그와 글을 발행 전후로 진단해 점수와 고칠 곳을 알려 줍니다", applicationName: "포스트핏" }
++  : { title: "Aitory - AI 업무 자동화 플랫폼", description: "AI가 당신의 업무를 대신합니다" };
+ 
+ export default function RootLayout({
+   children,
+@@ -32,7 +33,7 @@ export default function RootLayout({
+       className={`${spaceGrotesk.variable} ${notoSansKr.variable} h-full antialiased`}
+     >
+       <head>
+-        <link rel="manifest" href="/manifest.json" />
++        {!IS_POSTFIT && <link rel="manifest" href="/manifest.json" />}
+         <meta name="theme-color" content="#0a0e14" />
+       </head>
+       <body className="min-h-full flex flex-col">
+diff --git a/src/components/Header.tsx b/src/components/Header.tsx
+index 0b80e20..940b520 100644
+--- a/src/components/Header.tsx
++++ b/src/components/Header.tsx
+@@ -5,6 +5,7 @@ import Link from "next/link";
+ import { useRouter } from "next/navigation";
+ import { useAuth } from "@/contexts/AuthContext";
+ import { useBlogCheckAccess } from "@/components/blog-check/useBlogCheckAccess";
++import { IS_POSTFIT } from "@/lib/blog-check/site";
+ 
+ export default function Header() {
+   const router = useRouter();
+@@ -31,18 +32,19 @@ export default function Header() {
+     <header className="sticky top-0 z-50 border-b border-[rgba(138,153,173,0.14)] bg-[#0a0e14]/72 backdrop-blur-md">
+       <div className="max-w-6xl mx-auto px-4 h-14 flex items-center justify-between">
+         <Link href="/" className="flex items-center gap-2 text-xl font-bold text-[#eef4fb]" style={{ fontFamily: "var(--font-display)" }}>
+-          <span className="inline-flex w-6 h-6 rounded-md bg-[#22d3ee] items-center justify-center text-[#04141a] text-[13px] font-extrabold">A</span>
+-          Aitory
++          <span className="inline-flex w-6 h-6 rounded-md bg-[#22d3ee] items-center justify-center text-[#04141a] text-[13px] font-extrabold">{IS_POSTFIT ? "P" : "A"}</span>
++          {IS_POSTFIT ? "포스트핏" : "Aitory"}
+         </Link>
+ 
+         <div className="flex items-center gap-3">
+-          <Link href="/pricing" className="text-sm text-[#8a99ad] hover:text-[#eef4fb] transition-colors">
++          {/* 포스트핏에서는 Aitory 메뉴(요금제·앱몬스터·마이페이지·크레딧)를 보이지 않는다 */}
++          {!IS_POSTFIT && <Link href="/pricing" className="text-sm text-[#8a99ad] hover:text-[#eef4fb] transition-colors">
+             요금제
+-          </Link>
+-          <a href="https://appmonster.co.kr" className="inline-flex items-center gap-1 text-sm text-[#8a99ad] hover:text-[#eef4fb] border border-[rgba(138,153,173,0.20)] hover:border-[rgba(34,211,238,0.45)] rounded-lg px-2.5 py-1.5 transition-colors">
++          </Link>}
++          {!IS_POSTFIT && <a href="https://appmonster.co.kr" className="inline-flex items-center gap-1 text-sm text-[#8a99ad] hover:text-[#eef4fb] border border-[rgba(138,153,173,0.20)] hover:border-[rgba(34,211,238,0.45)] rounded-lg px-2.5 py-1.5 transition-colors">
+             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-3.5 h-3.5"><path d="M19 12H5M11 18l-6-6 6-6" /></svg>
+             <span>앱몬스터</span>
+-          </a>
++          </a>}
+ 
+           {loading ? (
+             <div className="w-20 h-8 bg-[#1a2333] rounded-lg animate-pulse" />
+@@ -55,25 +57,25 @@ export default function Header() {
+                 <span className="text-sm font-medium text-[#eef4fb]">
+                   {user.name || user.email.split("@")[0]}
+                 </span>
+-                <span className="text-xs bg-[rgba(34,211,238,0.16)] text-[#67e8f9] px-1.5 py-0.5 rounded font-semibold">
++                {!IS_POSTFIT && <span className="text-xs bg-[rgba(34,211,238,0.16)] text-[#67e8f9] px-1.5 py-0.5 rounded font-semibold">
+                   {user.credits}
+-                </span>
++                </span>}
+               </button>
+ 
+               {open && (
+                 <div className="absolute right-0 mt-2 w-48 bg-[#131b28] rounded-xl shadow-lg border border-[rgba(138,153,173,0.18)] py-2 z-50">
+                   <div className="px-4 py-2 border-b border-[rgba(138,153,173,0.14)]">
+                     <p className="text-xs text-[#56657a]">{user.email}</p>
+-                    <p className="text-xs text-[#8a99ad] mt-0.5">
++                    {!IS_POSTFIT && <p className="text-xs text-[#8a99ad] mt-0.5">
+                       {user.plan === "free" ? "무료" : user.plan === "starter" ? "스타터" : "PRO"} · 크레딧 {user.credits}
+-                    </p>
++                    </p>}
+                   </div>
+-                  <Link href="/mypage" onClick={() => setOpen(false)} className="block px-4 py-2 text-sm text-[#eef4fb] hover:bg-[#1a2333]">마이페이지</Link>
+-                  <Link href="/pricing" onClick={() => setOpen(false)} className="block px-4 py-2 text-sm text-[#eef4fb] hover:bg-[#1a2333]">요금제</Link>
+-                  {canBlogCheck && (
++                  {!IS_POSTFIT && <Link href="/mypage" onClick={() => setOpen(false)} className="block px-4 py-2 text-sm text-[#eef4fb] hover:bg-[#1a2333]">마이페이지</Link>}
++                  {!IS_POSTFIT && <Link href="/pricing" onClick={() => setOpen(false)} className="block px-4 py-2 text-sm text-[#eef4fb] hover:bg-[#1a2333]">요금제</Link>}
++                  {!IS_POSTFIT && canBlogCheck && (
+                     <Link href="/blog-check" onClick={() => setOpen(false)} className="block px-4 py-2 text-sm text-[#67e8f9] hover:bg-[#1a2333]">블로그 진단</Link>
+                   )}
+-                  {user.role === "admin" && (
++                  {!IS_POSTFIT && user.role === "admin" && (
+                     <Link href="/admin/coupons" onClick={() => setOpen(false)} className="block px-4 py-2 text-sm text-[#67e8f9] hover:bg-[#1a2333]">이용권 코드 발급</Link>
+                   )}
+                   <button onClick={handleSignOut} className="w-full text-left px-4 py-2 text-sm text-red-400 hover:bg-red-500/10">로그아웃</button>
+diff --git a/src/components/blog-check/GuideArticle.tsx b/src/components/blog-check/GuideArticle.tsx
+index 5ae716b..5aea93d 100644
+--- a/src/components/blog-check/GuideArticle.tsx
++++ b/src/components/blog-check/GuideArticle.tsx
+@@ -1,4 +1,4 @@
+-import Link from "next/link";
++import { BcLink as Link } from "@/components/blog-check/site";
+ import { GUIDES, type GuideArticle } from "@/lib/blog-check/guide";
+ 
+ /** 가이드 글 한 편. 로그인 없이 누구나 읽을 수 있다. */
+diff --git a/src/components/blog-check/ShareCard.tsx b/src/components/blog-check/ShareCard.tsx
+index eca241e..fd4c4bd 100644
+--- a/src/components/blog-check/ShareCard.tsx
++++ b/src/components/blog-check/ShareCard.tsx
+@@ -20,7 +20,7 @@ function draw(d: ShareData): HTMLCanvasElement {
+   g.fillStyle = glow; g.fillRect(0, 0, W, H);
+ 
+   g.textAlign = "left"; g.textBaseline = "alphabetic";
+-  g.fillStyle = "#22d3ee"; g.font = font(34); g.fillText("Aitory 블로그 진단", 80, 110);
++  g.fillStyle = "#22d3ee"; g.font = font(34); g.fillText("포스트핏 블로그 진단", 80, 110);
+   g.textAlign = "right"; g.fillStyle = "#8a99ad"; g.font = font(28, 500); g.fillText(d.date, W - 80, 110);
+ 
+   // 블로그 이름 (길면 줄인다)
+@@ -53,7 +53,7 @@ function draw(d: ShareData): HTMLCanvasElement {
+   box(570, "메이트 적합도", d.b, d.bGrade);
+ 
+   g.textAlign = "center"; g.fillStyle = "#56657a"; g.font = font(26, 500);
+-  g.fillText("공개 자료로 계산한 참고 점수입니다 · aitory.vercel.app/blog-check", W / 2, 1010);
++  g.fillText("공개 자료로 계산한 참고 점수입니다 · postfit.kr", W / 2, 1010);
+   return c;
+ }
+ 
+@@ -63,7 +63,7 @@ export function ShareCard({ data }: { data: ShareData }) {
+     try {
+       const url = draw(data).toDataURL("image/png");
+       const a = document.createElement("a");
+-      a.href = url; a.download = `aitory-${data.blogId}-${data.date.replace(/[^\d]/g, "")}.png`;
++      a.href = url; a.download = `postfit-${data.blogId}-${data.date.replace(/[^\d]/g, "")}.png`;
+       document.body.appendChild(a); a.click(); a.remove();
+       setMsg("그림을 저장했습니다.");
+     } catch { setMsg("이 브라우저에서는 그림을 만들지 못했습니다."); }
+diff --git a/src/components/blog-check/Shell.tsx b/src/components/blog-check/Shell.tsx
+new file mode 100644
+index 0000000..c8c47f9
+--- /dev/null
++++ b/src/components/blog-check/Shell.tsx
+@@ -0,0 +1,71 @@
++"use client";
++
++import Link from "next/link";
++import { useEffect, useState } from "react";
++import { useAuth } from "@/contexts/AuthContext";
++import { AccessContext, AccessInfo, useApi } from "@/components/blog-check/ui";
++import { BcLink, useBcPathname } from "@/components/blog-check/site";
++
++const MENU = [
++  { href: "/blog-check", label: "블로그 분석" },
++  { href: "/blog-check/keyword", label: "키워드 분석" },
++  { href: "/blog-check/trend", label: "트렌드 분석" },
++  { href: "/blog-check/write", label: "글쓰기 준비" },
++  { href: "/blog-check/draft", label: "글 진단" },
++  { href: "/blog-check/posts", label: "내 글 관리" },
++  { href: "/blog-check/mate", label: "메이트 분석" },
++  { href: "/blog-check/ready", label: "메이트 준비도" },
++  { href: "/blog-check/citation", label: "인용 추적" },
++  { href: "/blog-check/report", label: "주간 리포트" },
++  { href: "/blog-check/guide", label: "가이드" },
++];
++
++/** 블로그 진단 화면의 틀(메뉴와 권한 확인). */
++export default function Shell({ children }: { children: React.ReactNode }) {
++  const pathname = useBcPathname();
++  const { user, loading } = useAuth();
++  const api = useApi();
++  // 권한은 서버에 물어본다: 관리자이거나 베타 사용자 명단에 있는 계정만 쓸 수 있다
++  const [acc, setAcc] = useState<AccessInfo | null>(null);
++  // 서버가 주는 회원 정보에는 uid 대신 id가 오므로 이메일로 로그인 여부를 본다
++  const uid = user?.email;
++  useEffect(() => {
++    if (!uid) return;
++    let alive = true;
++    api("/api/blog-check/me").then((r) => r.json()).then((j) => { if (alive) setAcc({ access: !!j.access, admin: !!j.admin, limits: j.limits ?? null, used: j.used ?? null }); }).catch(() => { if (alive) setAcc({ access: false, admin: false }); });
++    return () => { alive = false; };
++  }, [uid, api]);
++  const kakao = process.env.NEXT_PUBLIC_BLOGCHECK_KAKAO_URL || "https://pf.kakao.com/_SqLmX/chat";
++
++  // 가이드 글은 로그인 없이 누구나 읽는다
++  const open = pathname.startsWith("/blog-check/guide");
++  let body: React.ReactNode = children;
++  if (open) body = children;
++  else if (loading) body = <p className="py-20 text-center text-sm text-[#8a99ad]">불러오는 중</p>;
++  else if (!user) body = <p className="py-20 text-center text-[#8a99ad]">로그인이 필요합니다. <Link href="/auth/signin" className="text-[#22d3ee] underline">로그인</Link></p>;
++  else if (!acc) body = <p className="py-20 text-center text-sm text-[#8a99ad]">불러오는 중</p>;
++  else if (!acc.access) body = (
++    <div className="mx-auto max-w-lg py-20 text-center">
++      <p className="text-lg font-bold text-[#eef4fb]">지금은 베타 사용자만 쓸 수 있습니다</p>
++      <p className="mt-3 text-sm leading-relaxed text-[#8a99ad]">카카오톡 채널로 베타 사용을 신청해 주세요. 신청할 때 <b className="text-[#eef4fb]">{user.email}</b> 이메일을 알려 주시면 이 계정으로 바로 쓸 수 있게 열어 드립니다.</p>
++      {kakao && <a href={kakao} target="_blank" rel="noopener noreferrer" className="mt-6 inline-flex min-h-[44px] items-center rounded-xl bg-[#fee500] px-6 text-[15px] font-bold text-[#191600]">카카오톡 채널로 신청하기</a>}
++    </div>
++  );
++
++  return (
++    <div className="mx-auto w-full max-w-6xl px-4 pb-20">
++      <nav className="-mx-4 flex gap-1 overflow-x-auto border-b border-[rgba(138,153,173,0.14)] px-4" aria-label="블로그 진단 메뉴">
++        {[...MENU, ...(acc?.admin ? [{ href: "/blog-check/beta", label: "베타 사용자" }] : [])].map((m) => {
++          const on = m.href === "/blog-check" ? pathname === m.href : pathname === m.href || pathname.startsWith(m.href + "/");
++          return (
++            <BcLink key={m.href} href={m.href} aria-current={on ? "page" : undefined}
++              className={`flex-none border-b-2 px-4 py-3.5 text-[15px] font-semibold transition-colors ${on ? "border-[#22d3ee] text-[#22d3ee]" : "border-transparent text-[#8a99ad] hover:text-[#eef4fb]"}`}>
++              {m.label}
++            </BcLink>
++          );
++        })}
++      </nav>
++      <AccessContext.Provider value={acc || { access: false, admin: false }}>{body}</AccessContext.Provider>
++    </div>
++  );
++}
+diff --git a/src/components/blog-check/site.tsx b/src/components/blog-check/site.tsx
+new file mode 100644
+index 0000000..aa55eef
+--- /dev/null
++++ b/src/components/blog-check/site.tsx
+@@ -0,0 +1,18 @@
++"use client";
++
++import Link from "next/link";
++import { usePathname } from "next/navigation";
++import type { ComponentProps } from "react";
++import { BC_PREFIX, IS_POSTFIT, stripBc } from "@/lib/blog-check/site";
++
++/** 코드에는 "/blog-check/…"로 적고, 포스트핏에서는 짧은 주소로 바꿔 건다. */
++export function BcLink({ href, ...rest }: ComponentProps<typeof Link>) {
++  return <Link href={IS_POSTFIT && typeof href === "string" ? stripBc(href) : href} {...rest} />;
++}
++
++/** 어느 사이트에서 보든 "/blog-check/…" 꼴로 돌려준다. */
++export function useBcPathname(): string {
++  const pathname = usePathname();
++  if (!IS_POSTFIT || pathname === BC_PREFIX || pathname.startsWith(BC_PREFIX + "/")) return pathname;
++  return BC_PREFIX + (pathname === "/" ? "" : pathname);
++}
+diff --git a/src/lib/blog-check/guide.ts b/src/lib/blog-check/guide.ts
+index 6c16237..a961b4f 100644
+--- a/src/lib/blog-check/guide.ts
++++ b/src/lib/blog-check/guide.ts
+@@ -11,7 +11,7 @@ export interface GuideArticle { slug: string; title: string; summary: string; up
+ 
+ const pct = (n: number) => `${Math.round(n * 100)}%`;
+ const gradeRows = (g: [number, string][]) => g.map(([min, name], i) => [name, i === 0 ? `${min}점 이상` : `${min}점 이상 ${g[i - 1][0]}점 미만`]);
+-const NOTE = "이 점수는 네이버가 매기는 공식 점수가 아닙니다. 누구나 볼 수 있는 공개 자료를 Aitory가 정한 기준으로 계산한 참고 값이며, 메이트 선정을 보장하지 않습니다.";
++const NOTE = "이 점수는 네이버가 매기는 공식 점수가 아닙니다. 누구나 볼 수 있는 공개 자료를 포스트핏이 정한 기준으로 계산한 참고 값이며, 메이트 선정을 보장하지 않습니다.";
+ 
+ export const GUIDES: GuideArticle[] = [
+   {
+@@ -48,7 +48,7 @@ export const GUIDES: GuideArticle[] = [
+       { list: ["발행한 날 10점: 최근 30일 가운데 글을 올린 날이 21일(70%) 이상이면 만점입니다.", "가장 길게 글이 없던 기간 7.5점: 하루도 빠지지 않으면 만점이고, 14일 이상 비면 0점입니다.", "제목 고유 비율 7.5점: 같은 제목을 되풀이하지 않으면 만점입니다. 제목의 절반이 겹치면 0점입니다."] },
+       { h: `반응·확산도 (${BLOG_A.axes[2].max}점)` },
+       { list: ["최근 7일 인기글 조회수 17.5점: 조회수 합을 10단계로 나눕니다. 조회수가 10배 늘 때마다 약 3단계 오릅니다. 약 770회가 5단계, 약 8,800회가 8단계입니다.", `글당 댓글과 공감 10.5점: 최근 글 평균이 ${BLOG_A.reactionGoalPerPost}건이면 만점입니다.`, `이웃 수 7점: ${BLOG_A.neighborGoal.toLocaleString()}명이면 만점입니다.`] },
+-      { p: "글별 조회수는 블로그 주인만 볼 수 있어서, Aitory는 공개된 하루 방문자 수로 인기글 조회수를 어림합니다. 화면에 \"어림\"이라고 표시되는 이유입니다." },
++      { p: "글별 조회수는 블로그 주인만 볼 수 있어서, 포스트핏은 공개된 하루 방문자 수로 인기글 조회수를 어림합니다. 화면에 \"어림\"이라고 표시되는 이유입니다." },
+       { h: `최신성 (${BLOG_A.axes[3].max}점)` },
+       { table: { head: ["마지막 글을 올린 뒤", "점수"], rows: [["하루 이내", "15점"], ["3일 이내", "12점"], ["7일 이내", "9점"], ["14일 이내", "5점"], ["30일 이내", "2점"], ["30일 넘음", "0점"]] } },
+       { h: "점수를 올리는 순서" },
+diff --git a/src/lib/blog-check/report.ts b/src/lib/blog-check/report.ts
+index 4c521b8..8d467df 100644
+--- a/src/lib/blog-check/report.ts
++++ b/src/lib/blog-check/report.ts
+@@ -94,7 +94,7 @@ ${row("발행한 글", `${r.posts.count}편 (그 전 7일 ${r.posts.before}편)`
+ </table></div>
+ <div style="background:#fff;border-radius:14px;padding:16px 20px;margin-bottom:14px"><h2 style="font-size:16px;margin:0 0 10px">다음 주 할 일</h2><ol style="margin:0;padding-left:20px;font-size:14px;line-height:1.6">${list(r.todos)}</ol></div>
+ ${r.posts.titles.length ? `<div style="background:#fff;border-radius:14px;padding:16px 20px;margin-bottom:14px"><h2 style="font-size:16px;margin:0 0 10px">이번에 올린 글</h2><ul style="margin:0;padding-left:20px;font-size:14px;line-height:1.6">${list(r.posts.titles)}</ul></div>` : ""}
+-<p style="text-align:center;margin:20px 0"><a href="${esc(siteUrl)}/blog-check/report" style="display:inline-block;background:#0891b2;color:#fff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:10px;font-size:15px">리포트 자세히 보기</a></p>
++<p style="text-align:center;margin:20px 0"><a href="${esc(siteUrl)}/report" style="display:inline-block;background:#0891b2;color:#fff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:10px;font-size:15px">리포트 자세히 보기</a></p>
+ <p style="font-size:12px;color:#98a2b3;line-height:1.6;text-align:center">주간 리포트 메일을 켜 두셔서 보내 드립니다. 그만 받으려면 주간 리포트 화면에서 메일 받기를 꺼 주세요.</p>
+ </div></body></html>`;
+ }
+diff --git a/src/lib/blog-check/site.ts b/src/lib/blog-check/site.ts
+new file mode 100644
+index 0000000..2904cde
+--- /dev/null
++++ b/src/lib/blog-check/site.ts
+@@ -0,0 +1,17 @@
++// 포스트핏(postfit.kr)과 Aitory가 한 저장소의 같은 코드로 돌아간다.
++// 포스트핏은 Firebase App Hosting 에 올리고 NEXT_PUBLIC_SITE=postfit 으로 빌드한다(apphosting.yaml).
++// 그 빌드에서는 /blog-check 아래 화면이 맨 앞 주소(/keyword, /draft …)로 보인다(next.config.ts 의 rewrites).
++
++export const IS_POSTFIT = process.env.NEXT_PUBLIC_SITE === "postfit";
++export const POSTFIT_URL = "https://postfit.kr";
++export const BC_PREFIX = "/blog-check";
++
++/** "/blog-check/keyword?q=1" → "/keyword?q=1", "/blog-check" → "/" */
++export function stripBc(path: string): string {
++  if (path === BC_PREFIX) return "/";
++  if (path.startsWith(BC_PREFIX + "/") || path.startsWith(BC_PREFIX + "?") || path.startsWith(BC_PREFIX + "#")) {
++    const rest = path.slice(BC_PREFIX.length);
++    return rest.startsWith("/") ? rest : "/" + rest;
++  }
++  return path;
++}

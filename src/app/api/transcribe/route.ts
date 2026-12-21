@@ -3,7 +3,6 @@ import OpenAI, { toFile } from "openai";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
 // 오디오 파일 → 한국어 텍스트 (Whisper)
 export async function POST(request: Request) {
@@ -24,6 +23,8 @@ export async function POST(request: Request) {
     const buf = Buffer.from(await file.arrayBuffer());
     const uploadable = await toFile(buf, file.name || "audio.m4a");
 
+    // 키가 없는 곳(포스트핏 빌드 등)에서도 빌드가 되도록 쓸 때 만든다
+    const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
     const tr = await openai.audio.transcriptions.create({
       file: uploadable,
       model: "whisper-1",
