@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useAuth } from "@/contexts/AuthContext";
-import { C, Card, useAccess } from "@/components/blog-check/ui";
+import { C, Card, useAccess, PageHead } from "@/components/blog-check/ui";
 import { FEATURE_GROUPS, Plan, PLAN_ORDER, planLabel, PLANS, QUOTA, QUOTA_KINDS, TRIAL_DAYS } from "@/lib/blog-check/plans";
 
 const COLOR: Record<Plan, string> = { free: C.dim, plus: C.cyan, pro: "#c4b5fd" };
@@ -11,6 +11,8 @@ const POINTS: Record<Plan, string[]> = {
   plus: ["무료의 모든 기능", "AI 정밀 채점 하루 30회", "AI 수정 완성본 월 30건", "블로그 분석 하루 30회", "일별 기록·추이 최근 1년", "손볼 예전 글 전체 목록"],
   pro: ["플러스의 모든 기능", "AI 초안 쓰기 월 30건", "AI 수정 완성본 월 150건", "AI 정밀 채점·블로그 분석 하루 100회", "일별 기록 전체 기간", "기록 CSV 내려받기"],
 };
+/** 처음 유료로 넘어갈 때 권하는 요금제 */
+const PICK: Plan = "plus";
 const won = (n: number) => (n ? `${n.toLocaleString()}원` : "0원");
 const cellColor = (v: string) => (v === "–" ? C.faint : "#eef4fb");
 
@@ -24,8 +26,7 @@ export default function PlanPage() {
 
   return (
     <div>
-      <h1 className="mt-8 text-3xl font-bold text-[#eef4fb]">요금제</h1>
-      <p className="mt-2 text-sm leading-relaxed text-[#8a99ad]">분석과 추천은 기간 제한 없이 무료입니다. 돈을 받는 것은 AI가 글을 채점하고 고쳐 쓰는 기능과 오래된 기록 보관뿐입니다. 가입할 때 요금제를 고르지 않아도 됩니다.</p>
+      <PageHead title="요금제" desc="분석과 추천은 기간 제한 없이 무료입니다. 돈을 받는 것은 AI가 글을 채점하고 고쳐 쓰는 기능과 오래된 기록 보관뿐입니다. 가입할 때 요금제를 고르지 않아도 됩니다." />
 
       {st && (
         <div id="plan-now" className="mt-5 rounded-2xl border border-[rgba(34,211,238,0.35)] bg-[rgba(34,211,238,0.08)] px-5 py-4 text-sm leading-relaxed text-[#c8d3e0]">
@@ -36,16 +37,25 @@ export default function PlanPage() {
             {(st.source === "paid" || st.source === "beta") && st.until && ` · ${st.until}까지`}
           </p>
           {acc.limits && acc.used && (
-            <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-[#8a99ad]">
-              {QUOTA_KINDS.filter((k) => !QUOTA[k].api && (acc.limits![k] ?? 0) > 0).map((k) => <li key={k}>{QUOTA[k].label} <b className="text-[#eef4fb]">{acc.used![k] ?? 0}</b> / {acc.limits![k]} ({QUOTA[k].period === "day" ? "오늘" : "이번 달"})</li>)}
+            <ul className="mt-3 grid gap-x-6 gap-y-2.5 text-xs text-[#8a99ad] sm:grid-cols-2 lg:grid-cols-4">
+              {QUOTA_KINDS.filter((k) => !QUOTA[k].api && (acc.limits![k] ?? 0) > 0).map((k) => {
+                const used = acc.used![k] ?? 0, max = acc.limits![k];
+                return (
+                  <li key={k}>
+                    <span className="flex justify-between gap-2"><span>{QUOTA[k].label} ({QUOTA[k].period === "day" ? "오늘" : "이번 달"})</span><span className="tabular-nums"><b className="text-[#eef4fb]">{used}</b> / {max}</span></span>
+                    <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-[rgba(138,153,173,0.18)]"><span className="block h-full rounded-full" style={{ width: `${Math.min(100, (used / max) * 100)}%`, background: used >= max ? C.bad : C.cyan }} /></span>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>
       )}
 
-      <div className="mt-6 grid gap-4 md:grid-cols-3">
+      <div className="mt-8 grid items-stretch gap-4 md:grid-cols-3">
         {PLAN_ORDER.map((p) => (
-          <section key={p} id={`plan-${p}`} className="flex flex-col rounded-2xl border bg-[#131b28] p-5" style={{ borderColor: mine === p ? COLOR[p] : "rgba(138,153,173,0.18)" }}>
+          <section key={p} id={`plan-${p}`} className={`relative flex flex-col rounded-2xl border bg-[#131b28] p-5 sm:p-6 ${p === PICK ? "md:-my-2 md:py-8 shadow-lg" : ""}`} style={{ borderColor: mine === p || (!mine && p === PICK) ? COLOR[p] : "rgba(138,153,173,0.18)" }}>
+            {p === PICK && mine !== p && <span className="absolute -top-3 left-5 rounded-full px-3 py-1 text-xs font-bold text-[#04141a]" style={{ background: COLOR[p] }}>추천</span>}
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-lg font-bold" style={{ color: COLOR[p] }}>{PLANS[p].name}</h2>
               {mine === p && <span className="rounded-md px-2 py-0.5 text-xs font-bold" style={{ color: COLOR[p], background: `${COLOR[p]}22` }}>{st?.source === "trial" ? "체험 중" : "사용 중"}</span>}
@@ -85,16 +95,20 @@ export default function PlanPage() {
             <thead>
               <tr className="border-b border-[rgba(138,153,173,0.18)] text-left text-xs text-[#8a99ad]">
                 <th className="py-2 font-medium">기능</th>
-                {PLAN_ORDER.map((p) => <th key={p} className="w-[18%] px-2 py-2 text-center text-sm font-bold" style={{ color: COLOR[p] }}>{PLANS[p].name}<span className="block text-[11px] font-normal text-[#8a99ad]">{p === "free" ? "0원" : `월 ${won(PLANS[p].price)}`}</span></th>)}
+                {PLAN_ORDER.map((p) => <th key={p} className={`w-[18%] px-2 py-2 text-center text-sm font-bold ${p === PICK ? "rounded-t-lg bg-[rgba(34,211,238,0.04)]" : ""}`} style={{ color: COLOR[p] }}>{PLANS[p].name}<span className="block text-[11px] font-normal text-[#8a99ad]">{p === "free" ? "0원" : `월 ${won(PLANS[p].price)}`}</span></th>)}
               </tr>
             </thead>
             {FEATURE_GROUPS.map((g) => (
               <tbody key={g.title}>
                 <tr><th colSpan={4} scope="colgroup" className="pb-1 pt-5 text-left text-[13px] font-bold text-[#eef4fb]">{g.title}{g.desc && <span className="ml-2 text-xs font-normal text-[#8a99ad]">{g.desc}</span>}</th></tr>
                 {g.rows.map((r) => (
-                  <tr key={r.label} className="border-b border-[rgba(138,153,173,0.1)]">
+                  <tr key={r.label} className="border-b border-[rgba(138,153,173,0.1)] transition-colors hover:bg-[rgba(138,153,173,0.05)]">
                     <th scope="row" className="py-2.5 pr-2 text-left font-normal text-[#c8d3e0]">{r.label}{r.note && <span className="block text-xs text-[#56657a]">{r.note}</span>}</th>
-                    {PLAN_ORDER.map((p) => <td key={p} className="px-2 py-2.5 text-center tabular-nums" style={{ color: cellColor(r[p]), fontWeight: r[p] !== r.free && r[p] !== "–" ? 700 : 400 }}>{r[p]}</td>)}
+                    {PLAN_ORDER.map((p) => (
+                      <td key={p} className={`px-2 py-2.5 text-center tabular-nums ${p === PICK ? "bg-[rgba(34,211,238,0.04)]" : ""}`} style={{ color: cellColor(r[p]), fontWeight: r[p] !== r.free && r[p] !== "–" ? 700 : 400 }}>
+                        {r[p] === "포함" ? <span style={{ color: C.good }} aria-label="포함">✓</span> : r[p] === "–" ? <span aria-label="없음">–</span> : r[p]}
+                      </td>
+                    ))}
                   </tr>
                 ))}
               </tbody>

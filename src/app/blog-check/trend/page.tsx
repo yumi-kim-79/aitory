@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { BcLink as Link } from "@/components/blog-check/site";
-import { btnCls, Card, Empty, inputCls, useApi } from "@/components/blog-check/ui";
+import { btnCls, Card, Empty, inputCls, useApi, PageHead } from "@/components/blog-check/ui";
 
 interface Kw { title: string; traffic: string }
 interface Series { title: string; data: { period: string; ratio: number }[] }
@@ -66,8 +66,7 @@ export default function TrendPage() {
 
   return (
     <div>
-      <h1 className="mt-8 text-3xl font-bold text-[#eef4fb]">트렌드 분석</h1>
-      <p className="mt-2 text-sm text-[#8a99ad]">검색어의 네이버 검색 추이를 비교하고, 지금 급상승하는 검색어를 키워드 분석으로 넘깁니다.</p>
+      <PageHead title="트렌드 분석" desc="검색어의 네이버 검색 추이를 비교하고, 지금 급상승하는 검색어를 키워드 분석으로 넘깁니다." />
 
       <div className="mt-6 space-y-5">
         <Card title="네이버 검색어 추이" right={

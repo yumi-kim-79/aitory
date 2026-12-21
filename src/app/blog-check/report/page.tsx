@@ -2,7 +2,7 @@
 
 import { BcLink as Link } from "@/components/blog-check/site";
 import { useCallback, useEffect, useState } from "react";
-import { btnCls, btnGhostCls, C, Card, Empty, inputCls, useApi } from "@/components/blog-check/ui";
+import { btnCls, btnGhostCls, C, Card, Empty, inputCls, useApi, PageHead, panelCls, Working } from "@/components/blog-check/ui";
 import { errBox, noteBox } from "@/components/blog-check/my-blog";
 import type { Delta, WeeklyReport } from "@/lib/blog-check/report";
 
@@ -68,19 +68,18 @@ export default function ReportPage() {
   const r = report;
   return (
     <div>
-      <h1 className="mt-8 text-3xl font-bold text-[#eef4fb]">주간 리포트</h1>
-      <p className="mt-2 text-sm text-[#8a99ad]">한 주 동안의 발행, 점수 변화, 검색 노출 결과와 다음 주 할 일을 묶어 드립니다. 매주 월요일 아침에 지난주 리포트가 만들어집니다.</p>
+      <PageHead title="주간 리포트" desc="한 주 동안의 발행, 점수 변화, 검색 노출 결과와 다음 주 할 일을 묶어 드립니다. 매주 월요일 아침에 지난주 리포트가 만들어집니다." />
       {error && <p className={errBox}>{error}</p>}
 
       {!prefs.blogId && busy !== "load" && (
-        <form className="mt-5 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]" onSubmit={async (e) => { e.preventDefault(); if (await save({ blog }, "blog", "")) load(); }}>
+        <form className={`mt-5 grid ${panelCls} gap-2 sm:grid-cols-[minmax(0,1fr)_auto]`} onSubmit={async (e) => { e.preventDefault(); if (await save({ blog }, "blog", "")) load(); }}>
           <input id="report-blog" className={inputCls} value={blog} onChange={(e) => setBlog(e.target.value)} placeholder="내 블로그 아이디 또는 주소" aria-label="내 블로그 아이디 또는 주소" />
           <button className={btnCls} disabled={!!busy || !blog.trim()}>내 블로그로 정하기</button>
         </form>
       )}
 
       <div className="mt-6 space-y-5">
-        {busy === "load" && !r ? <p className="py-10 text-center text-sm text-[#8a99ad]">리포트를 만드는 중</p> : !r ? <Empty>내 블로그를 정하면 지금까지의 7일을 묶은 리포트가 나옵니다.</Empty> : (
+        {busy === "load" && !r ? <Working steps={["이번 주 발행 기록을 모으는 중", "점수 변화와 검색 노출을 묶는 중", "리포트를 만드는 중"]} /> : !r ? <Empty>내 블로그를 정하면 지금까지의 7일을 묶은 리포트가 나옵니다.</Empty> : (
           <>
             <Card title={`${md(r.from)} ~ ${md(r.to)} · ${r.blogId}`} right={<button type="button" className={btnGhostCls} onClick={load} disabled={!!busy}>새로 고침</button>}>
               <p id="report-headline" className="text-xl font-bold leading-snug text-[#eef4fb]">{r.headline}</p>

@@ -2,7 +2,7 @@
 
 import { BcLink as Link } from "@/components/blog-check/site";
 import { useEffect, useState } from "react";
-import { btnCls, btnGhostCls, C, Card, Empty, inputCls, scoreColor, useApi } from "@/components/blog-check/ui";
+import { btnCls, btnGhostCls, C, Card, Empty, inputCls, scoreColor, useApi, PageHead } from "@/components/blog-check/ui";
 import { errBox, noteBox, useMyBlog } from "@/components/blog-check/my-blog";
 import type { Idea, RivalResult, TitleResult } from "@/lib/blog-check/write-prep";
 import { PlanTag, UpgradeHint, usePlan, WriteResultView } from "@/components/blog-check/plan-ui";
@@ -248,8 +248,7 @@ export default function WritePage() {
   const [kw, setKw] = useState("");
   return (
     <div>
-      <h1 className="mt-8 text-3xl font-bold text-[#eef4fb]">글쓰기 준비</h1>
-      <p className="mt-2 text-sm text-[#8a99ad]">글을 쓰기 전에 무엇을 쓸지, 제목을 어떻게 달지, 상위 글은 어느 정도로 썼는지 확인합니다.</p>
+      <PageHead title="글쓰기 준비" desc="글을 쓰기 전에 무엇을 쓸지, 제목을 어떻게 달지, 상위 글은 어느 정도로 썼는지 확인합니다." />
       <div className="mt-6 space-y-5">
         <Ideas onTitle={(k) => { setKw(k); document.getElementById("write-titles")?.scrollIntoView({ behavior: "smooth" }); }} />
         <div id="write-titles" className="scroll-mt-20"><Titles keyword={kw} /></div>

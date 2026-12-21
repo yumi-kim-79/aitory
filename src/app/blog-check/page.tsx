@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useState } from "react";
 import { BcLink as Link } from "@/components/blog-check/site";
-import { Bar, btnCls, btnGhostCls, Card, Empty, Gauge, GradeBadge, inputCls, Radar, SelectionTiming, useApi, C } from "@/components/blog-check/ui";
+import { Bar, btnCls, btnGhostCls, Card, Empty, Gauge, GradeBadge, inputCls, Radar, SelectionTiming, useApi, C, PageHead, InputPanel, Preview, QuotaLeft, scoreColor, SectionNav, Working } from "@/components/blog-check/ui";
 import type { BlogDiagnosis, IndexScore, ManualStats } from "@/lib/blog-check/blog-score";
 import type { PostFix } from "@/lib/blog-check/fixes";
 import { ShareCard } from "@/components/blog-check/ShareCard";
@@ -166,17 +166,23 @@ export default function BlogAnalysisPage() {
     ["총 방문자 수", st.totalVisitors?.toLocaleString()],
     ["첫 게시물 발행일", st.firstPostDate],
   ];
+  // 점수 비율이 가장 낮은 항목 셋. 결과 맨 위에 먼저 보여 준다.
+  const weak = d
+    ? [...d.a.axes.map((a) => ({ ...a, of: d.a.label, tab: "a" as Tab })), ...d.b.axes.map((a) => ({ ...a, of: d.b.label, tab: "b" as Tab }))]
+        .filter((a) => a.got != null && a.got < a.max).sort((x, y) => (x.got! / x.max) - (y.got! / y.max)).slice(0, 3)
+    : [];
   const maxVis = data ? Math.max(1, ...data.visitorsByDay.map((v) => v.count)) : 1;
 
   return (
     <div>
-      <h1 className="mt-8 text-3xl font-bold text-[#eef4fb]">블로그 분석</h1>
-      <p className="mt-2 text-sm text-[#8a99ad]">블로그 아이디만 넣으면 블로그 정보와 최근 글을 자동으로 읽어 등급, 두 지수, 발행 현황, 글별 진단을 한 화면에 보여 줍니다.</p>
+      <PageHead title="블로그 분석" desc="블로그 아이디만 넣으면 블로그 정보와 최근 글을 자동으로 읽어 등급, 두 지수, 발행 현황, 글별 진단을 한 화면에 보여 줍니다." />
 
-      <form className="mt-5 flex flex-col gap-2 sm:flex-row" onSubmit={(e) => { e.preventDefault(); run(); }}>
-        <input id="blog-id" className={inputCls} value={blog} onChange={(e) => setBlog(e.target.value)} placeholder="블로그 아이디 또는 주소 (예: blog.naver.com/아이디)" aria-label="블로그 아이디 또는 주소" />
-        <button className={`${btnCls} flex-none`} disabled={loading}>{loading ? "분석 중" : "분석하기"}</button>
-      </form>
+      <InputPanel foot={<><QuotaLeft kind="blog" /><span>아이디나 블로그 주소 어느 쪽이든 됩니다. 처음 분석은 글 본문을 읽느라 30초쯤 걸립니다.</span></>}>
+        <form className="flex flex-col gap-2 sm:flex-row" onSubmit={(e) => { e.preventDefault(); run(); }}>
+          <input id="blog-id" className={`${inputCls} !min-h-[52px] !text-base`} value={blog} onChange={(e) => setBlog(e.target.value)} placeholder="블로그 아이디 또는 주소 (예: blog.naver.com/아이디)" aria-label="블로그 아이디 또는 주소" autoComplete="off" spellCheck={false} />
+          <button className={`${btnCls} !min-h-[52px] flex-none sm:!px-8`} disabled={loading || !blog.trim()}>{loading ? "분석 중" : "분석하기"}</button>
+        </form>
+      </InputPanel>
       {error && <p className="mt-3 rounded-xl bg-[rgba(251,113,133,0.12)] px-4 py-3 text-sm text-[#fb7185]">{error}</p>}
 
       {history.length > 0 && (
@@ -191,11 +197,43 @@ export default function BlogAnalysisPage() {
         </div>
       )}
 
-      {!data && !loading && <div className="mt-8"><Empty>아직 분석한 블로그가 없습니다. 위에 아이디를 넣고 분석하기를 누르세요.</Empty></div>}
+      {loading && <Working className="mt-6" steps={["블로그 정보와 글 목록을 읽는 중", "최근 글 본문을 읽는 중", "글마다 점수를 매기는 중", "등급과 지수를 계산하는 중", "거의 다 됐습니다. 글이 많으면 조금 더 걸립니다"]} every={6000} />}
+      {!data && !loading && (
+        <div className="mt-6">
+          <Preview title="아이디만 넣으면 이런 결과가 나옵니다" note="네이버 공식 등급이 아니라 공개된 자료로 직접 계산한 점수입니다. 결과는 기록으로 남아 다음에 다시 분석하지 않아도 볼 수 있습니다."
+            items={[
+              { label: "종합 등급과 두 지수", desc: "최적화 지수와 메이트 적합도를 100점 만점으로 보여 줍니다." },
+              { label: "발행 현황", desc: "최근 37일 캘린더, 요일·시간대 습관, 주제별 발행 건수." },
+              { label: "먼저 고칠 곳", desc: "점수가 가장 낮은 항목부터 무엇을 하면 오르는지 알려 줍니다." },
+              { label: "글별 진단", desc: "최근 글마다 등급, 고칠 점, 검색에 잡혔는지를 확인합니다." },
+            ]} />
+        </div>
+      )}
 
       {data?.debug != null && <pre id="blog-debug" className="mt-4 max-h-96 overflow-auto whitespace-pre-wrap break-all rounded-xl bg-[#0f1620] p-4 text-xs text-[#c8d3e0]">{JSON.stringify(data.debug, null, 1)}</pre>}
       {data && d && info && (
-        <div className="mt-6 space-y-5">
+        <div className="mt-4 space-y-5">
+          <SectionNav items={[{ id: "sec-blog", label: "블로그 정보" }, { id: "sec-grade", label: "등급" }, { id: "sec-publish", label: "발행 현황" }, { id: "detail", label: "진단 상세" }, { id: "posts", label: "게시글 진단" }]} />
+          {weak.length > 0 && (
+            <section id="sec-first" aria-label="먼저 고칠 곳" className="rounded-2xl border border-[rgba(34,211,238,0.28)] bg-[rgba(34,211,238,0.05)] p-5">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h2 className="text-[15px] font-bold text-[#eef4fb]">먼저 고칠 곳 {weak.length}가지</h2>
+                <button type="button" className="text-xs font-semibold text-[#22d3ee] underline-offset-2 hover:underline" onClick={() => { setTab("all"); document.getElementById("detail")?.scrollIntoView({ behavior: "smooth" }); }}>항목별 점수 모두 보기</button>
+              </div>
+              <ol className="mt-3 grid gap-3 md:grid-cols-3">
+                {weak.map((a, i) => (
+                  <li key={a.of + a.key}>
+                    <button type="button" className="h-full w-full rounded-xl bg-[#131b28] p-4 text-left transition-colors hover:bg-[#1a2333]" onClick={() => { setTab(a.tab); document.getElementById("detail")?.scrollIntoView({ behavior: "smooth" }); }}>
+                      <p className="text-xs text-[#8a99ad]">{i + 1}. {a.of}</p>
+                      <p className="mt-1 flex items-baseline justify-between gap-2"><b className="text-[15px] text-[#eef4fb]">{a.label}</b><span className="flex-none text-sm font-bold tabular-nums" style={{ color: scoreColor((a.got! / a.max) * 100) }}>{a.got} / {a.max}</span></p>
+                      <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-[#1a2333]"><span className="block h-full rounded-full" style={{ width: `${(a.got! / a.max) * 100}%`, background: scoreColor((a.got! / a.max) * 100) }} /></span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+          <div id="sec-blog" className="scroll-mt-28">
           <Card title={<>{data.blog.title || data.blog.blogId} <span className="ml-1 text-xs font-normal text-[#8a99ad]">{[data.blog.nickname, data.blog.blogId, data.blog.topic].filter(Boolean).join(" · ")}</span></>}
             right={<button type="button" className={btnGhostCls} onClick={() => setShowManual((v) => !v)}>{showManual ? "닫기" : "값 직접 고치기"}</button>}>
             <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
@@ -250,8 +288,9 @@ export default function BlogAnalysisPage() {
             <SelectionTiming className="mt-3" />
             <p className="mt-3 text-xs text-[#56657a]">공개 글 목록 {data.blog.listCount}건과 RSS {data.blog.rssCount}건을 읽었고, 쌓아 둔 글은 모두 {data.blog.storedCount}건입니다. 발행 현황은 최근 {d.stats.coverageDays}일 기준입니다.</p>
           </Card>
+          </div>
 
-          <div className="grid gap-5 lg:grid-cols-3">
+          <div id="sec-grade" className="grid scroll-mt-28 gap-5 lg:grid-cols-3">
             <Card title="블로그 진단 등급 (종합)" right={<ShareCard data={{ title: data.blog.title, blogId: data.blog.blogId, score: d.overall.score, grade: d.overall.grade, a: d.a.score, aGrade: d.a.grade, b: d.b.score, bGrade: d.b.grade, date: (data.analyzedAt ? new Date(data.analyzedAt) : new Date()).toLocaleDateString("ko-KR"), estimated: d.overall.estimated }} />}>
               <Gauge value={d.overall.score} grade={d.overall.grade} note={d.overall.estimated ? "추정" : undefined} />
               <p className="mt-1 text-center text-xs text-[#8a99ad]">최적화 지수 70% + 메이트 적합도 30%</p>
@@ -264,7 +303,7 @@ export default function BlogAnalysisPage() {
             ))}
           </div>
 
-          <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <div id="sec-publish" className="grid scroll-mt-28 gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
             <Card title="발행 캘린더 (최근 37일)" right={<span className="text-xs text-[#8a99ad]">발행한 날 {d.stats.activeDays30}일 · 하루 평균 {d.stats.perDay}건</span>}>
               <div className="grid grid-cols-[repeat(auto-fill,minmax(38px,1fr))] gap-1.5">
                 {d.calendar.map((c) => (
@@ -319,7 +358,7 @@ export default function BlogAnalysisPage() {
             </Card>
           </div>
 
-          <div id="detail" className="scroll-mt-20">
+          <div id="detail" className="scroll-mt-28">
             <Card title="진단 상세">
               <div className="mb-5 flex flex-wrap gap-2" role="tablist">
                 {([["all", "종합"], ["a", "A. 최적화 지수"], ["b", "B. 메이트 적합도"]] as [Tab, string][]).map(([k, l]) => (
@@ -346,7 +385,7 @@ export default function BlogAnalysisPage() {
             </Card>
           </div>
 
-          <div id="posts" className="scroll-mt-20">
+          <div id="posts" className="scroll-mt-28">
             <Card title="C. 게시글 진단" right={<Link href="/blog-check/draft" className={btnGhostCls}>새 초안 진단</Link>}>
               {data.scoredAvg ? (
                 <div className="grid items-center gap-4 md:grid-cols-2">

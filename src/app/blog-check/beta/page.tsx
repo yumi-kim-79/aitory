@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { btnCls, Card, Empty, inputCls, useAccess, useApi } from "@/components/blog-check/ui";
+import { btnCls, Card, Empty, inputCls, useAccess, useApi, PageHead } from "@/components/blog-check/ui";
 
 interface Item { email: string; memo?: string; addedAt?: string; until?: string }
 interface Grant { email: string; plan?: string; until?: string; memo?: string }
@@ -51,8 +51,7 @@ export default function BetaPage() {
 
   return (
     <div>
-      <h1 className="mt-8 text-3xl font-bold text-[#eef4fb]">베타 사용자</h1>
-      <p className="mt-2 text-sm text-[#8a99ad]">여기에 넣은 이메일로 가입한 계정만 블로그 진단을 쓸 수 있습니다. 가입 전에 미리 넣어 두어도 됩니다. 혜택 기간은 추가한 날부터 3개월로 기록됩니다.</p>
+      <PageHead title="베타 사용자" desc="여기에 넣은 이메일로 가입한 계정만 블로그 진단을 쓸 수 있습니다. 가입 전에 미리 넣어 두어도 됩니다. 혜택 기간은 추가한 날부터 3개월로 기록됩니다." />
       {open && <p className="mt-3 rounded-xl bg-[rgba(251,191,36,0.12)] px-4 py-3 text-sm text-[#fbbf24]">지금은 전체 공개 설정(BLOGCHECK_OPEN=1)이라 명단과 상관없이 로그인한 누구나 쓸 수 있습니다.</p>}
       <Card className="mt-5" title="추가">
         <textarea id="beta-emails" rows={4} className={inputCls} value={text} onChange={(e) => setText(e.target.value)} placeholder={"이메일을 한 줄에 하나씩 (가입할 때 쓰는 이메일)"} aria-label="추가할 이메일" />

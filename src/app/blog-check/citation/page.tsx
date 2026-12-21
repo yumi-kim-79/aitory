@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { btnCls, btnGhostCls, Card, Empty, inputCls, useAccess, useApi, C } from "@/components/blog-check/ui";
+import { btnCls, btnGhostCls, Card, Empty, inputCls, useAccess, useApi, C, PageHead } from "@/components/blog-check/ui";
 import { BcLink } from "@/components/blog-check/site";
 import { downloadText, PlanTag, usePlan } from "@/components/blog-check/plan-ui";
 import { CSV_PLAN } from "@/lib/blog-check/plans";
@@ -131,8 +131,7 @@ export default function CitationPage() {
 
   return (
     <div>
-      <h1 className="mt-8 text-3xl font-bold text-[#eef4fb]">인용 추적</h1>
-      <p className="mt-2 text-sm text-[#8a99ad]">AI 브리핑 출처는 자동으로 읽을 수 없어서, 직접 검색해 본 결과를 기록합니다. 갱신할 검색어와 일별 인용수도 여기서 봅니다.</p>
+      <PageHead title="인용 추적" desc="AI 브리핑 출처는 자동으로 읽을 수 없어서, 직접 검색해 본 결과를 기록합니다. 갱신할 검색어와 일별 인용수도 여기서 봅니다." />
       {msg && <p className="mt-3 rounded-xl bg-[rgba(251,113,133,0.12)] px-4 py-3 text-sm text-[#fb7185]">{msg}</p>}
 
       {days.length > 0 && (

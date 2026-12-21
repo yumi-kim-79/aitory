@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { btnCls, btnGhostCls, Card, Empty, inputCls, SelectionTiming, useAccess, useApi } from "@/components/blog-check/ui";
+import { btnCls, btnGhostCls, Card, Empty, inputCls, SelectionTiming, useAccess, useApi, PageHead } from "@/components/blog-check/ui";
 import { MATE_TOPICS, normalizeMateTopic } from "@/lib/blog-check/mate-topics";
 import { bookmarkletCode, parseMonthPair } from "@/lib/blog-check/ours-button";
 
@@ -205,8 +205,7 @@ export default function MatePage() {
 
   return (
     <div>
-      <h1 className="mt-8 text-3xl font-bold text-[#eef4fb]">메이트 분석</h1>
-      <p className="mt-2 text-sm text-[#8a99ad]">선정된 블로그를 누적 인용수 순으로 보고, 우리 블로그가 지금 몇 위쯤인지 끼워 넣어 봅니다. 네이버 공식 순위가 아니라 공개된 인용수를 정렬한 목록입니다.</p>
+      <PageHead title="메이트 분석" desc="선정된 블로그를 누적 인용수 순으로 보고, 우리 블로그가 지금 몇 위쯤인지 끼워 넣어 봅니다. 네이버 공식 순위가 아니라 공개된 인용수를 정렬한 목록입니다." />
 
       <div className="mt-5 flex flex-wrap items-end gap-3">
         <div className="text-xs text-[#8a99ad]">주제

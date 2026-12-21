@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Bar, btnCls, btnGhostCls, Card, Empty, Gauge, GradeBadge, inputCls, Radar, useApi, C } from "@/components/blog-check/ui";
+import { Bar, btnCls, btnGhostCls, Card, Empty, Gauge, GradeBadge, inputCls, Radar, useApi, C, PageHead, Preview, QuotaLeft } from "@/components/blog-check/ui";
 import { AXES, PASS_LINE } from "@/lib/blog-check/rubric";
 import type { Finding, RuleMetrics, ScoredItem, SectionSignal } from "@/lib/blog-check/rules";
 import { PlanTag, UpgradeHint, usePlan, WriteResultView } from "@/components/blog-check/plan-ui";
@@ -132,8 +132,7 @@ export default function DraftPage() {
 
   return (
     <div>
-      <h1 className="mt-8 text-3xl font-bold text-[#eef4fb]">글 진단</h1>
-      <p className="mt-2 text-sm text-[#8a99ad]">발행 전 초안과 발행 후 글을 같은 기준으로 채점합니다. {PASS_LINE}점 이상이 발행 기준입니다.</p>
+      <PageHead title="글 진단" desc={<>발행 전 초안과 발행 후 글을 같은 기준으로 채점합니다. {PASS_LINE}점 이상이 발행 기준입니다.</>} />
 
       <div className="mt-6 grid items-start gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <Card>
@@ -160,13 +159,14 @@ export default function DraftPage() {
             {stage === "post" && (
               <label className="block text-xs text-[#8a99ad]">실제 올린 사진 수 (글 주소로 읽으면 자동으로 채워집니다)<input id="d-photos" type="number" min={0} className={`${inputCls} mt-1`} value={photos} onChange={(e) => setPhotos(e.target.value)} /></label>
             )}
-            <label className="block text-xs text-[#8a99ad]">본문 (마크다운 또는 일반 텍스트)
+            <label className="block text-xs text-[#8a99ad]"><span className="flex justify-between gap-2"><span>본문 (마크다운 또는 일반 텍스트)</span>{body && <span className="tabular-nums text-[#c8d3e0]">{body.replace(/\s/g, "").length.toLocaleString()}자 (공백 제외)</span>}</span>
               <textarea id="d-body" rows={16} className={`${inputCls} mt-1`} value={body} onChange={(e) => setBody(e.target.value)} placeholder={stage === "post" ? "비워 두면 맨 위 글 주소에서 본문과 사진 수를 자동으로 읽어 옵니다." : "원고를 그대로 붙여넣으세요. 머리 메타, 기획 메모, 【이미지 N 붙여넣기】 같은 표시는 알아서 걸러 냅니다."} /></label>
           </div>
           <div className="mt-4 flex flex-wrap gap-2">
             <button type="button" className={btnCls} disabled={busy} onClick={() => run(true)}>{stage === "pre" ? "발행 전 채점" : "발행 후 채점"}</button>
             <button type="button" className={btnGhostCls} disabled={busy} onClick={() => run(false)}>규칙만 빠르게</button>
           </div>
+          <p className="mt-2 text-xs text-[#8a99ad]"><QuotaLeft kind="ai" /></p>
           {busy && (
             <div className="mt-3 flex flex-wrap gap-1.5" aria-live="polite">
               {STEPS.map(([k, l]) => <span key={k} className={`rounded-full px-3 py-1 text-xs ${step === k ? "bg-[#22d3ee] font-bold text-[#04141a]" : "bg-[#0f1620] text-[#8a99ad]"}`}>{l}</span>)}
@@ -183,7 +183,15 @@ export default function DraftPage() {
               {res && !res.ai && !busy && <button type="button" className={`${btnCls} mt-3`} onClick={() => run(true)}>AI 정밀 채점 (10~30초)</button>}
             </div>
           )}
-          {!res && !fromBlog && <Empty>원고를 넣고 채점하면 점수, 깎인 이유와 해당 문장, 제목 대안이 여기에 나옵니다.</Empty>}
+          {!res && !fromBlog && (
+            <Preview cols={2} title="채점하면 여기에 결과가 나옵니다" note="이미 올린 글은 주소만, 아직 안 올린 글은 제목과 본문을 붙여 넣으면 됩니다."
+              items={[
+                { label: "점수와 등급", desc: "100점 만점 점수와 발행 기준 통과 여부." },
+                { label: "깎인 이유와 문장", desc: "어느 문장에서 왜 깎였는지 짚어 줍니다." },
+                { label: "고친 예시", desc: "깎인 문장을 어떻게 바꾸면 되는지 보여 줍니다." },
+                { label: "제목 대안", desc: "검색어를 살린 제목 후보를 제안합니다." },
+              ]} />
+          )}
           {res && (
             <>
               <Card>

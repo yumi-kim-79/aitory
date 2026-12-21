@@ -2,7 +2,7 @@
 
 import { BcLink as Link } from "@/components/blog-check/site";
 import { useCallback, useEffect, useState } from "react";
-import { btnCls, btnGhostCls, C, Card, Empty, GradeBadge, inputCls, useApi } from "@/components/blog-check/ui";
+import { btnCls, btnGhostCls, C, Card, Empty, GradeBadge, inputCls, useApi, PageHead, panelCls } from "@/components/blog-check/ui";
 import { errBox, useMyBlog } from "@/components/blog-check/my-blog";
 import { fixLine } from "@/lib/blog-check/fixes";
 import { PlanTag } from "@/components/blog-check/plan-ui";
@@ -116,9 +116,8 @@ export default function PostsPage() {
   const autoOn = my.prefs.autoWatch !== false && !!my.prefs.blogId;
   return (
     <div>
-      <h1 className="mt-8 text-3xl font-bold text-[#eef4fb]">내 글 관리</h1>
-      <p className="mt-2 text-sm text-[#8a99ad]">꾸준히 쓰고 있는지, 올린 글이 검색에 잡혔는지, 예전 글 중 무엇을 손보면 좋은지 한곳에서 봅니다.</p>
-      <form className="mt-5 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]" onSubmit={(e) => { e.preventDefault(); load(my.blog); }}>
+      <PageHead title="내 글 관리" desc="꾸준히 쓰고 있는지, 올린 글이 검색에 잡혔는지, 예전 글 중 무엇을 손보면 좋은지 한곳에서 봅니다." />
+      <form className={`mt-5 grid ${panelCls} gap-2 sm:grid-cols-[minmax(0,1fr)_auto]`} onSubmit={(e) => { e.preventDefault(); load(my.blog); }}>
         <input id="posts-blog" className={inputCls} value={my.blog} onChange={(e) => my.setBlog(e.target.value)} placeholder="내 블로그 아이디 또는 주소" aria-label="내 블로그 아이디 또는 주소" />
         <button id="posts-run" className={btnCls} disabled={!!busy || !my.blog.trim()}>{busy === "load" ? "불러오는 중" : "불러오기"}</button>
       </form>
