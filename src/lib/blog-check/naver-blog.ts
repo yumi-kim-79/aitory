@@ -32,7 +32,7 @@ async function getJson(path: string, blogId: string): Promise<Obj> {
   return isObj(j.result) ? j.result : j;
 }
 
-export interface NaverPostItem { logNo: string; title: string; publishedAt: string; category: string; comments: number; likes: number; summary: string; topic?: string }
+export interface NaverPostItem { logNo: string; title: string; publishedAt: string; category: string; comments: number; likes: number; summary: string; topic?: string; /** 보조 목록에서만 찾은 글: 댓글·공감 수를 모른다 */ noReactions?: boolean }
 export interface NaverBlogInfo {
   nickname?: string;
   blogName?: string;
@@ -59,12 +59,31 @@ export function influencerFromHtml(html: string): boolean {
   return /influencerhome\\?["'][^{}]{0,240}?enable\\?["']\s*:\s*true/.test(html);
 }
 
+/**
+ * 네이버가 주는 발행 시각을 읽는다. 숫자(밀리초·초), ISO 글자, "2026. 12. 21. 10:30", "3시간 전" 같은 표기를 모두 받는다.
+ * 못 읽으면 NaN. 갓 올린 글이 상대 표기로 와도 날짜가 비지 않게 하려는 것이다(날짜가 비면 목록 맨 뒤로 밀린다).
+ */
+export function parseNaverDate(v: unknown, now = Date.now()): number {
+  if (typeof v === "number") return !isFinite(v) || v <= 0 ? NaN : v < 1e11 ? v * 1000 : v;
+  if (typeof v !== "string") return NaN;
+  const s = v.trim();
+  if (!s) return NaN;
+  if (/^\d{9,}$/.test(s)) return parseNaverDate(Number(s), now);
+  if (/방금/.test(s)) return now;
+  const rel = s.match(/(\d+)\s*(초|분|시간|일)\s*전/);
+  if (rel) return now - Number(rel[1]) * { 초: 1000, 분: 60000, 시간: 3600000, 일: 86400000 }[rel[2] as "초" | "분" | "시간" | "일"];
+  if (/어제/.test(s)) return now - 86400000;
+  const kr = s.match(/(\d{4})\.\s*(\d{1,2})\.\s*(\d{1,2})\.?(?:\s+(\d{1,2}):(\d{2}))?/);
+  if (kr) return Date.UTC(Number(kr[1]), Number(kr[2]) - 1, Number(kr[3]), Number(kr[4] ?? 12) - 9, Number(kr[5] ?? 0)); // 한국 시각
+  const t = Date.parse(s);
+  return isFinite(t) ? t : NaN;
+}
+
 function toItem(x: unknown): NaverPostItem | null {
   if (!isObj(x)) return null;
   const logNo = String(x.logNo ?? "");
   if (!/^\d+$/.test(logNo)) return null;
-  const add = x.addDate;
-  const t = typeof add === "number" ? add : typeof add === "string" ? Date.parse(add) || Number(add) : NaN;
+  const t = parseNaverDate(x.addDate);
   return {
     logNo,
     title: stripTags(pickStr(x, ["titleWithInspectMessage", "title"]) || ""),
@@ -81,6 +100,27 @@ async function postPage(blogId: string, page: number): Promise<NaverPostItem[]> 
   const r = await getJson(`/api/blogs/${blogId}/post-list?categoryNo=0&itemCount=30&page=${page}`, blogId);
   const arr = Array.isArray(r.items) ? r.items : Array.isArray(r.postList) ? r.postList : [];
   return arr.map(toItem).filter((x): x is NaverPostItem => !!x);
+}
+
+/**
+ * PC 화면의 글 제목 목록. 모바일 글 목록이 늦게 갱신될 때 갓 올린 글을 놓치지 않으려는 보조 자료다.
+ * 응답이 올바른 JSON이 아닐 때가 있어 필요한 값만 글자에서 뽑는다. 실패하면 빈 목록.
+ */
+async function titleList(blogId: string): Promise<NaverPostItem[]> {
+  const res = await fetch(`https://blog.naver.com/PostTitleListAsync.naver?blogId=${blogId}&viewdate=&currentPage=1&categoryNo=0&parentCategoryNo=&countPerPage=30`, {
+    headers: { "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36", Referer: `https://blog.naver.com/PostList.naver?blogId=${blogId}`, Accept: "*/*" },
+    cache: "no-store",
+  });
+  if (!res.ok) return [];
+  const text = await res.text();
+  const out: NaverPostItem[] = [];
+  for (const m of text.matchAll(/"logNo"\s*:\s*"(\d+)"\s*,\s*"title"\s*:\s*"([^"]*)"([^{}]*)/g)) {
+    let title = m[2];
+    try { title = decodeURIComponent(title.replace(/\+/g, " ")); } catch { /* 풀 수 없으면 그대로 둔다 */ }
+    const t = parseNaverDate(m[3].match(/"addDate"\s*:\s*"([^"]*)"/)?.[1]);
+    out.push({ logNo: m[1], title: stripTags(title), publishedAt: isFinite(t) ? new Date(t).toISOString() : "", category: "", comments: 0, likes: 0, summary: "", noReactions: true });
+  }
+  return out;
 }
 
 /** 블로그 아이디만으로 이웃 수, 방문자 수, 게시물 수, 첫 글 날짜, 최근 글 목록을 모은다. */
@@ -155,7 +195,15 @@ export async function fetchNaverBlogInfo(blogId: string, days = 37, maxPages = 1
       if (items.length < 30 || (isFinite(oldest) && oldest < since)) break;
       await sleep(150);
     }
-    const recent = out.posts.slice(0, 30);
+    // 모바일 글 목록에 아직 없는 새 글이 PC 제목 목록에 있으면 보탠다
+    try {
+      const have = new Set(out.posts.map((p) => p.logNo));
+      // 예약 발행 글은 글 번호가 발행 순서와 다르므로 발행 시각으로 "더 새 글"인지 가린다
+      const newest = Math.max(0, ...out.posts.map((p) => Date.parse(p.publishedAt)).filter((t) => isFinite(t)));
+      const extra = (await titleList(blogId)).filter((p) => !have.has(p.logNo) && Date.parse(p.publishedAt) > newest);
+      if (extra.length) out.posts.unshift(...extra.sort((x, y) => y.publishedAt.localeCompare(x.publishedAt)));
+    } catch { /* 보조 자료라 없어도 된다 */ }
+    const recent = out.posts.filter((p) => !p.noReactions).slice(0, 30);
     if (recent.length) out.avgReactions = Math.round((recent.reduce((s, p) => s + p.comments + p.likes, 0) / recent.length) * 10) / 10;
     if (!out.posts.length) out.failed.push("글 목록");
     else {
@@ -235,11 +283,29 @@ export async function fetchNaverPost(blogId: string, logNo: string): Promise<Nav
   return { title, text, photos, videos, chars: text.replace(/\s/g, "").length, topic: topic || undefined };
 }
 
+/** 글 주소에서 블로그 아이디와 글 번호를 뽑는다. blog.naver.com/아이디/글번호, m.blog.naver.com, PostView 주소(값 순서 무관)를 받는다. */
 export function parsePostUrl(url: string): { blogId: string; logNo: string } | null {
-  const a = url.match(/blog\.naver\.com\/([A-Za-z0-9_-]+)\/(\d{9,})/);
+  const u = url.trim();
+  const a = u.match(/blog\.naver\.com\/([A-Za-z0-9_-]{3,30})\/(\d{5,})/);
   if (a) return { blogId: a[1], logNo: a[2] };
-  const b = url.match(/blogId=([A-Za-z0-9_-]+).*logNo=(\d{9,})/);
-  return b ? { blogId: b[1], logNo: b[2] } : null;
+  const id = u.match(/[?&#]blogId=([A-Za-z0-9_-]{3,30})/)?.[1];
+  const no = u.match(/[?&#]logNo=(\d{5,})/)?.[1];
+  if (id && no) return { blogId: id, logNo: no };
+  // 예전 주소: 아이디.blog.me/글번호
+  const c = u.match(/(?:\/\/|^)([A-Za-z0-9_-]{3,30})\.blog\.me\/(\d{5,})/);
+  return c ? { blogId: c[1], logNo: c[2] } : null;
+}
+
+/** 글 주소를 읽되, naver.me 짧은 주소는 따라가서 실제 주소로 바꾼 뒤 읽는다. */
+export async function resolvePostUrl(url: string): Promise<{ blogId: string; logNo: string } | null> {
+  const direct = parsePostUrl(url);
+  if (direct) return direct;
+  const short = url.trim().match(/^(?:https?:\/\/)?(naver\.me\/[A-Za-z0-9]+)/)?.[1];
+  if (!short) return null;
+  try {
+    const res = await fetch(`https://${short}`, { headers: { "User-Agent": UA }, redirect: "follow", cache: "no-store" });
+    return parsePostUrl(res.url);
+  } catch { return null; }
 }
 
 /**

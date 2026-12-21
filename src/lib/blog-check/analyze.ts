@@ -11,8 +11,9 @@ import { buildFixes, PostFix } from "@/lib/blog-check/fixes";
 const norm = (s: string) => s.replace(/\s/g, "").toLowerCase();
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const AUTO_SCORE_PER_RUN = 15; // 한 번 분석할 때 새로 본문을 읽어 규칙 채점하는 글 수
+const REREAD_NEWEST = 8; // 화면에 먼저 보이는 최신 글 수. 발행 뒤 고친 내용이 반영되도록 분석할 때마다 본문을 다시 읽는다.
 
-interface AutoScore { total: number; grade: string; axes: Record<string, number>; photos: number; chars: number; findingCount: number; rubric: string; heads?: number; fixes?: PostFix[]; v?: number; list?: boolean; videos?: number; fp?: number; facts?: number; topic?: string }
+interface AutoScore { total: number; grade: string; axes: Record<string, number>; photos: number; chars: number; findingCount: number; rubric: string; heads?: number; fixes?: PostFix[]; v?: number; list?: boolean; videos?: number; fp?: number; facts?: number; topic?: string; readAt?: string }
 interface StoredPost extends RssPost { comments?: number; likes?: number; auto?: AutoScore; topic?: string }
 const AUTO_V = 4; // 자동 채점에 담는 값이 늘면 올린다. 다르면 본문을 다시 읽는다.
 interface ScoreDoc { id: string; stage: string; title: string; url?: string; total: number; grade: string; axes: Record<string, number>; photos?: number; findingCount?: number; ai?: boolean; createdAt: string }
@@ -36,7 +37,7 @@ export async function analyzeBlog(blogId: string, manualIn: ManualStats = {}, sc
   const fresh = new Set<string>();
   info.posts.forEach((p) => {
     const old = merged.get(p.logNo);
-    merged.set(p.logNo, { ...old, logNo: p.logNo, url: `https://blog.naver.com/${blogId}/${p.logNo}`, title: p.title || old?.title || "", category: p.category || old?.category || "", publishedAt: p.publishedAt || old?.publishedAt || "", summary: old?.summary || p.summary, tags: old?.tags || [], comments: p.comments, likes: p.likes, ...(p.topic || old?.topic ? { topic: p.topic || old?.topic } : {}) });
+    merged.set(p.logNo, { ...old, logNo: p.logNo, url: `https://blog.naver.com/${blogId}/${p.logNo}`, title: p.title || old?.title || "", category: p.category || old?.category || "", publishedAt: p.publishedAt || old?.publishedAt || "", summary: old?.summary || p.summary, tags: old?.tags || [], ...(p.noReactions ? {} : { comments: p.comments, likes: p.likes }), ...(p.topic || old?.topic ? { topic: p.topic || old?.topic } : {}) });
     fresh.add(p.logNo);
   });
   rssR.posts.forEach((p) => {
@@ -45,21 +46,34 @@ export async function analyzeBlog(blogId: string, manualIn: ManualStats = {}, sc
     merged.set(p.logNo, { ...old, ...p, publishedAt: p.publishedAt || old?.publishedAt || "" });
     fresh.add(p.logNo);
   });
-  const posts = [...merged.values()].sort((a, b) => (b.publishedAt || "").localeCompare(a.publishedAt || ""));
+  // 최신순 정렬. 발행 시각을 못 읽은 글은 글 번호가 가까운 글의 시각으로 자리를 잡는다
+  // (글 번호는 뒤에 쓴 글일수록 크다). 시각이 빈 새 글이 목록 맨 뒤로 밀려 빠지는 일을 막는다.
+  const byNo = [...merged.values()].sort((a, b) => (BigInt(a.logNo) < BigInt(b.logNo) ? -1 : 1));
+  const when = new Map<string, number>();
+  let last = NaN;
+  for (const p of byNo) { const t = Date.parse(p.publishedAt || ""); if (isFinite(t)) last = t; if (isFinite(last)) when.set(p.logNo, isFinite(t) ? t : last + 1); }
+  last = NaN;
+  for (let i = byNo.length - 1; i >= 0; i--) { const p = byNo[i]; const t = Date.parse(p.publishedAt || ""); if (isFinite(t)) last = t; else if (!when.has(p.logNo) && isFinite(last)) when.set(p.logNo, last - 1); }
+  const posts = byNo.sort((a, b) => (when.get(b.logNo) ?? 0) - (when.get(a.logNo) ?? 0) || (BigInt(b.logNo) > BigInt(a.logNo) ? 1 : -1));
 
-  // 최근 글 본문을 읽어 규칙 채점(AI 없음). 이미 채점한 글은 다시 읽지 않는다.
+  // 최근 글 본문을 읽어 규칙 채점(AI 없음). 최신 글 몇 편은 고친 내용이 반영되도록 매번 다시 읽고,
+  // 그 밖의 글은 아직 채점하지 않은 것만 읽는다.
   const autoNotes: string[] = [];
-  const todo = posts.slice(0, 30).filter((p) => p.auto?.rubric !== RUBRIC_VERSION || p.auto.v !== AUTO_V).slice(0, AUTO_SCORE_PER_RUN);
+  const top = posts.slice(0, 30);
+  const todo = [...top.slice(0, REREAD_NEWEST), ...top.slice(REREAD_NEWEST).filter((p) => p.auto?.rubric !== RUBRIC_VERSION || p.auto.v !== AUTO_V)].slice(0, AUTO_SCORE_PER_RUN);
+  let failsInRow = 0;
   for (const p of todo) {
     try {
       const b = await fetchNaverPost(blogId, p.logNo);
       const rule = runRules({ title: p.title, body: b.text, stage: "post", photosManual: b.photos });
       const sum = summarize(rule, null, false);
-      p.auto = { total: sum.total, grade: sum.grade, axes: sum.axes, photos: b.photos, chars: b.chars, findingCount: rule.findings.length, rubric: RUBRIC_VERSION, heads: rule.metrics.heads, fixes: buildFixes(rule, p.title), v: AUTO_V, list: rule.metrics.hasList || rule.metrics.hasTable, videos: b.videos, fp: rule.metrics.fpTotal, facts: rule.metrics.facts, ...(b.topic ? { topic: b.topic } : {}) };
+      p.auto = { total: sum.total, grade: sum.grade, axes: sum.axes, photos: b.photos, chars: b.chars, findingCount: rule.findings.length, rubric: RUBRIC_VERSION, heads: rule.metrics.heads, fixes: buildFixes(rule, p.title), v: AUTO_V, list: rule.metrics.hasList || rule.metrics.hasTable, videos: b.videos, fp: rule.metrics.fpTotal, facts: rule.metrics.facts, readAt: new Date().toISOString(), ...(b.topic ? { topic: b.topic } : {}) };
       fresh.add(p.logNo);
+      failsInRow = 0;
     } catch (e) {
-      autoNotes.push(e instanceof Error ? e.message : String(e));
-      break; // 한 편이 막히면 나머지도 막힐 가능성이 높다
+      // 한 편만 못 읽은 것이면 건너뛰고(예전 채점은 그대로 둔다), 잇달아 막히면 그만둔다
+      autoNotes.push(`${p.title.slice(0, 20) || p.logNo}: ${e instanceof Error ? e.message : String(e)}`);
+      if (++failsInRow >= 2) break;
     }
     await sleep(200);
   }
