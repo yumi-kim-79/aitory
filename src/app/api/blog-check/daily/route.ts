@@ -1,5 +1,6 @@
 import { adminDb } from "@/lib/firebase-admin";
 import { requireAccess, scopedDocs, scopedId } from "@/lib/blog-check/guard";
+import { historyDaysOf } from "@/lib/blog-check/plans";
 
 export const maxDuration = 30;
 const COL = "blogcheck_daily";
@@ -11,8 +12,12 @@ export async function GET(request: Request) {
   if (auth instanceof Response) return auth;
   try {
     const docs = await scopedDocs(auth, COL, 400);
-    const items = docs.map((d) => d.data() as { date?: string }).sort((a, b) => (a.date || "").localeCompare(b.date || "")).slice(-120);
-    return Response.json({ items });
+    const all = docs.map((d) => d.data() as { date?: string }).sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+    // 요금제에 따라 보여 주는 기간이 다르다. 기록 자체는 지우지 않으므로 요금제를 올리면 다시 보인다.
+    const days = historyDaysOf(auth.plan);
+    const since = days == null ? "" : new Date(Date.now() + 9 * 3600000 - days * 86400000).toISOString().slice(0, 10);
+    const items = all.filter((x) => (x.date || "") >= since).slice(-400);
+    return Response.json({ items, historyDays: days, hidden: all.length - items.length });
   } catch (error) {
     return Response.json({ error: error instanceof Error ? error.message : "알 수 없는 오류" }, { status: 500 });
   }

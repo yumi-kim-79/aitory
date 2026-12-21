@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { btnCls, Card, Empty, inputCls, useApi, C } from "@/components/blog-check/ui";
+import { btnCls, Card, Empty, inputCls, useApi, C, PageHead, panelCls, QuotaLeft } from "@/components/blog-check/ui";
 import type { KeywordDetail, KeywordGap } from "@/lib/blog-check/naver";
 
 type Row = KeywordGap | { keyword: string; error: string };
@@ -119,14 +119,14 @@ export default function KeywordPage() {
 
   return (
     <div>
-      <h1 className="mt-8 text-3xl font-bold text-[#eef4fb]">키워드 분석</h1>
-      <p className="mt-2 text-sm text-[#8a99ad]">검색어가 쓸 만한지 판정합니다. 최근 30일 경쟁 글 수, 월간 검색수, 24시간 뉴스를 함께 봅니다.</p>
+      <PageHead title="키워드 분석" desc="검색어가 쓸 만한지 판정합니다. 최근 30일 경쟁 글 수, 월간 검색수, 24시간 뉴스를 함께 봅니다." />
       {ready && !ready.search && <p className="mt-4 rounded-xl bg-[rgba(251,191,36,0.12)] px-4 py-3 text-sm text-[#fbbf24]">네이버 검색 API 키가 아직 없습니다. .env.local과 Vercel에 NAVER_HUB_CLIENT_ID, NAVER_HUB_CLIENT_SECRET을 넣으면 조회할 수 있습니다.</p>}
       {ready && ready.search && !ready.ad && <p className="mt-4 rounded-xl bg-[rgba(251,191,36,0.12)] px-4 py-3 text-sm text-[#fbbf24]">검색광고 API 키가 없어 월간 검색수는 비어 있습니다.</p>}
-      <form className="mt-5 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]" onSubmit={(e) => { e.preventDefault(); run(); }}>
+      <form className={`mt-5 grid ${panelCls} gap-2 sm:grid-cols-[minmax(0,1fr)_auto]`} onSubmit={(e) => { e.preventDefault(); run(); }}>
         <textarea id="kw-list" rows={4} className={inputCls} value={text} onChange={(e) => setText(e.target.value)} placeholder={"검색어를 한 줄에 하나씩 (최대 10개)"} aria-label="검색어 목록" />
         <button className={`${btnCls} self-start`} disabled={busy || !text.trim()}>{busy ? "조회 중" : "분석하기"}</button>
       </form>
+      <p className="mt-2 px-1 text-xs text-[#8a99ad]"><QuotaLeft kind="keyword" /></p>
       {error && <p className="mt-3 rounded-xl bg-[rgba(251,113,133,0.12)] px-4 py-3 text-sm text-[#fb7185]">{error}</p>}
       <div className="mt-6 space-y-5">
         {dBusy && <p className="text-sm text-[#8a99ad]">{dBusy} 자세히 보는 중…</p>}

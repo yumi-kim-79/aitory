@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { btnCls, btnGhostCls, Card, Empty, inputCls, useAccess, useApi, C } from "@/components/blog-check/ui";
+import { btnCls, btnGhostCls, Card, Empty, inputCls, useAccess, useApi, C, PageHead } from "@/components/blog-check/ui";
 import { BcLink } from "@/components/blog-check/site";
+import { downloadText, PlanTag, usePlan } from "@/components/blog-check/plan-ui";
+import { CSV_PLAN } from "@/lib/blog-check/plans";
 
 interface Citation { id: string; keyword: string; checkedAt: string; briefingShown: boolean; ourBlog: "sources" | "images" | "none"; sources: { blogName: string; postedAgo?: string }[] }
 interface Refresh { id: string; keyword: string; variants?: string[]; citationStatus?: string; citationCheckedAt?: string; lastPublishedAt?: string; askedQuestions?: string[]; nextDueAt?: string }
@@ -66,11 +68,13 @@ export default function CitationPage() {
   const [dr, setDr] = useState<Record<string, string>>({ date: today() });
   const [csv, setCsv] = useState("");
   const [openKw, setOpenKw] = useState("");
+  const plan = usePlan();
+  const [hist, setHist] = useState<{ days: number | null; hidden: number }>({ days: null, hidden: 0 });
 
   const load = useCallback(async () => {
     const get = async (p: string) => { try { const r = await api(p); const j = await r.json(); return j.items || []; } catch { return []; } };
-    const [a, b, c] = await Promise.all([get("/api/blog-check/citations"), get("/api/blog-check/refresh"), get("/api/blog-check/daily")]);
-    setCites(a); setRefresh(b); setDaily(c);
+    const [a, b, d] = await Promise.all([get("/api/blog-check/citations"), get("/api/blog-check/refresh"), api("/api/blog-check/daily").then((r) => r.json()).catch(() => ({}))]);
+    setCites(a); setRefresh(b); setDaily(d.items || []); setHist({ days: d.historyDays ?? null, hidden: d.hidden || 0 });
     try { const j = await (await api("/api/blog-check/prefs")).json(); setMyBlog(j.prefs?.blogId || ""); } catch { setMyBlog(""); }
   }, [api]);
   // 처음 열 때 한 번 불러온다 (비동기라 렌더 중 setState가 아니다)
@@ -127,8 +131,7 @@ export default function CitationPage() {
 
   return (
     <div>
-      <h1 className="mt-8 text-3xl font-bold text-[#eef4fb]">인용 추적</h1>
-      <p className="mt-2 text-sm text-[#8a99ad]">AI 브리핑 출처는 자동으로 읽을 수 없어서, 직접 검색해 본 결과를 기록합니다. 갱신할 검색어와 일별 인용수도 여기서 봅니다.</p>
+      <PageHead title="인용 추적" desc="AI 브리핑 출처는 자동으로 읽을 수 없어서, 직접 검색해 본 결과를 기록합니다. 갱신할 검색어와 일별 인용수도 여기서 봅니다." />
       {msg && <p className="mt-3 rounded-xl bg-[rgba(251,113,133,0.12)] px-4 py-3 text-sm text-[#fb7185]">{msg}</p>}
 
       {days.length > 0 && (
@@ -245,13 +248,19 @@ export default function CitationPage() {
             <textarea id="d-csv" rows={5} className={`${inputCls} mt-2`} value={csv} onChange={(e) => setCsv(e.target.value)} placeholder={"시트에서 복사한 내용을 붙여넣으세요.\n머리글이 없으면 날짜, 누적 인용수, 월 인용수, 조회수 순서로 읽습니다."} aria-label="CSV 붙여넣기" />
             <button type="button" className={`${btnGhostCls} mt-2`} disabled={!csv.trim()} onClick={importCsv}>가져오기</button>
           </details>
+          {hist.hidden > 0 && <p id="daily-hidden" className="mt-4 rounded-xl border border-[rgba(34,211,238,0.28)] bg-[rgba(34,211,238,0.06)] px-4 py-3 text-[13px] text-[#c8d3e0]">지금 요금제는 최근 {hist.days}일 기록까지 보여 드립니다. 그보다 오래된 기록 {hist.hidden}일 치는 지워지지 않고 보관되어 있으며, 요금제를 올리면 다시 보입니다. <BcLink href="/blog-check/plan" className="font-semibold text-[#22d3ee] underline">요금제 보기</BcLink></p>}
           {daily.length > 0 && (() => {
             const cols = [...AUTO_COLS, ...MANUAL_COLS, ...(admin ? BM_COLS : [])];
-            return (
+            const toCsv = () => downloadText(`포스트핏_일별기록_${today()}.csv`, [["날짜", ...cols.map(([, l]) => l), "블로그 점수"].join(","), ...daily.map((r) => [r.date, ...cols.map(([k]) => (typeof r[k] === "number" ? r[k] : "")), r.ourChannelScore ?? ""].join(","))].join("\n"));
+            return (<>
+              <div className="mt-4 flex flex-wrap items-center gap-3">
+                <button id="daily-csv" type="button" className={btnGhostCls} disabled={!plan.can(CSV_PLAN)} onClick={toCsv}>기록 CSV 내려받기 ({daily.length}일)</button>
+                <PlanTag need={CSV_PLAN} />{!plan.can(CSV_PLAN) && <BcLink href="/blog-check/plan" className="text-xs text-[#22d3ee] underline">요금제 보기</BcLink>}
+              </div>
               <div className="mt-4 overflow-x-auto"><table className="w-full min-w-[640px] text-sm">
                 <thead><tr className="border-b border-[rgba(138,153,173,0.18)] text-left text-xs text-[#8a99ad]"><th className="py-2 font-medium">날짜</th>{cols.map(([k, l]) => <th key={k} className="px-2 text-right font-medium">{l.replace("블로그메이트 ", "BM ")}</th>)}<th className="px-2 text-right font-medium">블로그 점수</th></tr></thead>
                 <tbody>{[...daily].reverse().slice(0, 14).map((r) => <tr key={r.date} className="border-b border-[rgba(138,153,173,0.1)]"><td className="py-2 text-[#8a99ad]">{md(r.date)}</td>{cols.map(([k]) => <td key={k} className="px-2 text-right tabular-nums text-[#eef4fb]">{typeof r[k] === "number" ? (r[k] as number).toLocaleString() : "–"}</td>)}<td className="px-2 text-right tabular-nums text-[#22d3ee]">{r.ourChannelScore ?? "–"}</td></tr>)}</tbody></table></div>
-            );
+            </>);
           })()}
         </Card>
       </div>

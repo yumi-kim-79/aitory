@@ -6,7 +6,7 @@ const POSTFIT_URL = "https://postfit.kr";
 // 이 주소로 들어온 /blog-check 는 포스트핏으로 넘긴다(즐겨찾기·메일·북마클릿의 옛 주소가 계속 통하게)
 const AITORY_HOST = "aitory.vercel.app";
 // postfit.kr 이 열린 것을 확인한 뒤 true 로 바꾼다. false 인 동안은 Aitory 의 /blog-check 가 그대로 열린다.
-const SEND_AITORY_TO_POSTFIT = false;
+const SEND_AITORY_TO_POSTFIT = true;
 
 const nextConfig: NextConfig = {
   async headers() {

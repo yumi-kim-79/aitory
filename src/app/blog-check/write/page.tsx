@@ -2,9 +2,11 @@
 
 import { BcLink as Link } from "@/components/blog-check/site";
 import { useEffect, useState } from "react";
-import { btnCls, btnGhostCls, C, Card, Empty, inputCls, scoreColor, useApi } from "@/components/blog-check/ui";
+import { btnCls, btnGhostCls, C, Card, Empty, inputCls, scoreColor, useApi, PageHead } from "@/components/blog-check/ui";
 import { errBox, noteBox, useMyBlog } from "@/components/blog-check/my-blog";
 import type { Idea, RivalResult, TitleResult } from "@/lib/blog-check/write-prep";
+import { PlanTag, UpgradeHint, usePlan, WriteResultView } from "@/components/blog-check/plan-ui";
+import type { WriteResult } from "@/lib/blog-check/ai-write";
 
 const num = (n: number | null | undefined) => (n == null ? "–" : n.toLocaleString());
 const th = "px-2 py-2 text-right font-medium";
@@ -201,16 +203,57 @@ function Rivals() {
   );
 }
 
+function Compose({ keyword }: { keyword: string }) {
+  const api = useApi();
+  const plan = usePlan();
+  const [kw, setKw] = useState("");
+  const [memo, setMemo] = useState("");
+  const [kind, setKind] = useState("사용법");
+  const [res, setRes] = useState<WriteResult | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [seen, setSeen] = useState("");
+  // 글감 목록에서 고른 검색어가 바뀌면 입력 칸에 넣어 준다
+  if (keyword && keyword !== seen) { setSeen(keyword); setKw(keyword); }
+  const run = async () => {
+    setBusy(true); setError(""); setRes(null);
+    try {
+      const r = await api("/api/blog-check/compose", { body: { keyword: kw, memo, kind } });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || "초안을 쓰지 못했습니다.");
+      setRes(j.result);
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+  };
+  return (
+    <Card title={<>AI 초안 쓰기 <PlanTag need="pro" /></>}>
+      <p className="text-[13px] leading-relaxed text-[#c8d3e0]">검색어와 내가 직접 해 본 일을 메모로 적으면, 글 진단 기준에 맞춘 초안을 써 드립니다. 메모에 없는 경험은 지어내지 않고 채울 자리로 남깁니다. 분위기 사진은 AI 이미지로 만들 수 있고, 화면 캡처가 필요한 곳은 본문에 【캡처: …】로 표시해 드립니다.</p>
+      {!plan.can("pro") ? <div className="mt-3"><UpgradeHint need="pro" what="AI 초안 쓰기" /></div> : (
+        <form className="mt-3 space-y-2" onSubmit={(e) => { e.preventDefault(); run(); }}>
+          <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_auto]">
+            <input id="compose-kw" className={inputCls} value={kw} onChange={(e) => setKw(e.target.value)} placeholder="쓸 글의 검색어 예: 아이폰 배터리 교체 비용" aria-label="쓸 글의 검색어" />
+            <select id="compose-kind" className={inputCls + " md:!w-40"} value={kind} onChange={(e) => setKind(e.target.value)} aria-label="글 종류">{["사용법", "사고·소식", "AI·비교", "개발 사례"].map((k) => <option key={k}>{k}</option>)}</select>
+          </div>
+          <textarea id="compose-memo" rows={6} className={inputCls} value={memo} onChange={(e) => setMemo(e.target.value)} placeholder={"직접 해 본 일과 알고 있는 사실을 적어 주세요. 문장이 아니어도 됩니다.\n예: 12월 10일 공식 서비스센터 방문, 예약은 앱에서, 대기 40분, 비용 14만 9천 원, 교체 뒤 최대 용량 100%"} aria-label="내 경험 메모" />
+          <button id="compose-run" className={btnCls} disabled={busy || !kw.trim() || memo.trim().length < 50}>{busy ? "쓰는 중 (30초~1분)" : "초안 쓰기"}</button>
+          <span className="ml-3 text-xs text-[#56657a]">메모는 50자 이상 적어 주세요. 초안은 서버에 저장하지 않습니다.</span>
+        </form>
+      )}
+      {error && <p className={errBox}>{error}</p>}
+      {res && <WriteResultView r={res} kind="compose" />}
+    </Card>
+  );
+}
+
 export default function WritePage() {
   const [kw, setKw] = useState("");
   return (
     <div>
-      <h1 className="mt-8 text-3xl font-bold text-[#eef4fb]">글쓰기 준비</h1>
-      <p className="mt-2 text-sm text-[#8a99ad]">글을 쓰기 전에 무엇을 쓸지, 제목을 어떻게 달지, 상위 글은 어느 정도로 썼는지 확인합니다.</p>
+      <PageHead title="글쓰기 준비" desc="글을 쓰기 전에 무엇을 쓸지, 제목을 어떻게 달지, 상위 글은 어느 정도로 썼는지 확인합니다." />
       <div className="mt-6 space-y-5">
         <Ideas onTitle={(k) => { setKw(k); document.getElementById("write-titles")?.scrollIntoView({ behavior: "smooth" }); }} />
         <div id="write-titles" className="scroll-mt-20"><Titles keyword={kw} /></div>
         <Rivals />
+        <Compose keyword={kw} />
       </div>
     </div>
   );

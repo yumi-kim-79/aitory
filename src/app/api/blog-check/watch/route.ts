@@ -2,7 +2,7 @@ import { adminDb } from "@/lib/firebase-admin";
 import { requireAccess, takeQuota } from "@/lib/blog-check/guard";
 import { naverSearchReady } from "@/lib/blog-check/naver";
 import { resolvePostUrl, fetchNaverPost, fetchPostList } from "@/lib/blog-check/naver-blog";
-import { appendCheck, checkExposure, Watch, WATCH_COL, WATCH_DAYS, WATCH_MAX_ACTIVE, watchId } from "@/lib/blog-check/watch";
+import { appendCheck, checkExposure, RANK_DAYS, Watch, WATCH_COL, WATCH_DAYS, WATCH_MAX_ACTIVE, watchId } from "@/lib/blog-check/watch";
 
 export const maxDuration = 60;
 const fail = (error: unknown, status = 500) => Response.json({ error: error instanceof Error ? error.message : "알 수 없는 오류" }, { status });
@@ -16,7 +16,7 @@ async function mine(sid: string): Promise<(Watch & { id: string })[]> {
 export async function GET(request: Request) {
   const auth = await requireAccess(request);
   if (auth instanceof Response) return auth;
-  try { return Response.json({ items: (await mine(auth.sid)).slice(0, 40), days: WATCH_DAYS, max: WATCH_MAX_ACTIVE, searchReady: naverSearchReady() }); } catch (e) { return fail(e); }
+  try { return Response.json({ items: (await mine(auth.sid)).slice(0, 40), days: WATCH_DAYS, rankDays: RANK_DAYS, max: WATCH_MAX_ACTIVE, searchReady: naverSearchReady() }); } catch (e) { return fail(e); }
 }
 
 /**
@@ -34,7 +34,12 @@ export async function POST(request: Request) {
       const ref = adminDb.collection(WATCH_COL).doc(String(b.id || ""));
       const w = (await ref.get()).data() as Watch | undefined;
       if (!w || w.uid !== auth.sid) return Response.json({ error: "확인 목록에서 글을 찾지 못했습니다." }, { status: 404 });
-      if (b.action === "keyword") { await ref.set({ keyword }, { merge: true }); return Response.json({ item: { id: ref.id, ...w, keyword } }); }
+      if (b.action === "keyword") {
+        // 검색어를 정하면 순위 추적 대상이 된다. 확인이 끝난 글도 오늘부터 다시 센다.
+        const again = keyword && w.done ? { done: false, createdAt: new Date().toISOString() } : {};
+        await ref.set({ keyword, ...again }, { merge: true });
+        return Response.json({ item: { id: ref.id, ...w, keyword, ...again } });
+      }
       if (!naverSearchReady()) return Response.json({ error: "네이버 검색 API 키가 설정되지 않았습니다." }, { status: 503 });
       const over = await takeQuota(auth, "missing");
       if (over) return over;

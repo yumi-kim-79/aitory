@@ -2,7 +2,7 @@
 
 import { BcLink as Link } from "@/components/blog-check/site";
 import { useEffect, useState } from "react";
-import { btnCls, C, Card, Empty, Gauge, inputCls, scoreColor, SelectionTiming, useApi } from "@/components/blog-check/ui";
+import { btnCls, C, Card, Gauge, inputCls, scoreColor, SelectionTiming, useApi, PageHead, panelCls, Preview, Working } from "@/components/blog-check/ui";
 import { errBox, noteBox, useMyBlog } from "@/components/blog-check/my-blog";
 import { MATE_TOPICS } from "@/lib/blog-check/mate-topics";
 import type { Readiness } from "@/lib/blog-check/readiness";
@@ -39,9 +39,8 @@ export default function ReadyPage() {
   const mineHist = hist.filter((h) => !data || h.blogId === data.blogId).slice(-14);
   return (
     <div>
-      <h1 className="mt-8 text-3xl font-bold text-[#eef4fb]">메이트 준비도</h1>
-      <p className="mt-2 text-sm text-[#8a99ad]">내 블로그를 이번 달 메이트 블로그들과 견줘, 선정까지 무엇이 얼마나 남았는지 보여 줍니다.</p>
-      <form className="mt-5 grid gap-2 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_auto]" onSubmit={(e) => { e.preventDefault(); run(); }}>
+      <PageHead title="메이트 준비도" desc="내 블로그를 이번 달 메이트 블로그들과 견줘, 선정까지 무엇이 얼마나 남았는지 보여 줍니다." />
+      <form className={`mt-5 grid ${panelCls} gap-2 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_auto]`} onSubmit={(e) => { e.preventDefault(); run(); }}>
         <input id="ready-blog" className={inputCls} value={my.blog} onChange={(e) => my.setBlog(e.target.value)} placeholder="내 블로그 아이디 또는 주소" aria-label="내 블로그 아이디 또는 주소" />
         <select id="ready-topic" className={inputCls} value={topic} onChange={(e) => setTopic(e.target.value)} aria-label="준비할 메이트 주제">
           <option value="">주제 자동(블로그 주제)</option>
@@ -53,7 +52,15 @@ export default function ReadyPage() {
       <p className="mt-2 text-xs text-[#56657a]">처음 계산할 때는 메이트 블로그들을 읽느라 30초쯤 걸립니다. 인용수는 메이트가 아니면 네이버가 공개하지 않아, 내 블로그 통계에서 본 값을 넣어 주세요.</p>
       {error && <p className={errBox}>{error}</p>}
 
-      {!data ? <div className="mt-6"><Empty>블로그 아이디를 넣고 준비도 보기를 누르면 결과가 나옵니다.</Empty></div> : (
+      {!data ? <div className="mt-6">{busy ? <Working steps={["내 블로그의 최근 글을 읽는 중", "이번 달 메이트 블로그들의 공개 수치를 모으는 중", "항목별로 견주는 중", "거의 다 됐습니다"]} every={8000} /> : (
+        <Preview title="내 블로그가 메이트 선정까지 얼마나 남았는지 봅니다" note="같은 주제의 이번 달 메이트 블로그들과 공개된 수치로 견줍니다."
+          items={[
+            { label: "준비도 점수", desc: "100점 만점으로 지금 위치를 보여 줍니다." },
+            { label: "항목별 차이", desc: "인용, 발행량, 주제 집중, 꾸준함, 글 품질을 메이트 중간값과 견줍니다." },
+            { label: "남은 양", desc: "항목마다 얼마를 더 채우면 되는지 숫자로 알려 줍니다." },
+            { label: "선정 시기", desc: "이번 달 인용수가 몇 월 선정에 반영되는지 안내합니다." },
+          ]} />
+      )}</div> : (
         <div className="mt-6 space-y-5">
           {data.isMate && <p className="rounded-xl bg-[rgba(52,211,153,0.12)] px-4 py-3 text-sm font-semibold text-[#34d399]">이미 {data.topic} 메이트로 선정된 블로그입니다. 아래 수치는 다음 달에도 유지할 수 있는지 보는 용도로 쓰세요.</p>}
           <div className="grid gap-5 md:grid-cols-[280px_minmax(0,1fr)]">

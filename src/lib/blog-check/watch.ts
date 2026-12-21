@@ -8,6 +8,8 @@ import type { Prefs } from "./prefs";
 export const WATCH_COL = "blogcheck_watch";
 export const WATCH_DAYS = 7; // 발행 뒤 이 날수 동안 하루 한 번 확인한다(무료 맛보기 범위)
 export const WATCH_MAX_ACTIVE = 10; // 한 사람이 동시에 지켜볼 수 있는 글 수
+export const RANK_DAYS = 30; // 검색어를 정해 둔 글은 올린 날부터 이 날수 동안 순위를 하루 한 번 기록한다(검색 순위 추적)
+export const RANK_KEEP = 30; // 순위 기록을 몇 번치 남기는지
 const HOUR = 3600000;
 
 export type WatchState = "found" | "missing" | "wait" | "error";
@@ -38,11 +40,15 @@ export async function checkExposure(w: Pick<Watch, "blogId" | "logNo" | "title" 
   } catch (e) { return { at, state: "error", note: e instanceof Error ? e.message : String(e) }; }
 }
 
-/** 확인 결과를 글 기록에 덧붙인다(최근 8번). 발행 뒤 WATCH_DAYS일이 지나면 자동 확인을 끝낸다. */
+/**
+ * 확인 결과를 글 기록에 덧붙인다. 검색어가 없으면 최근 8번, 발행 뒤 WATCH_DAYS일까지.
+ * 검색어를 정해 둔 글은 순위 추적 대상이라 목록에 올린 날부터 RANK_DAYS일 동안 RANK_KEEP번치를 남긴다.
+ */
 export async function appendCheck(id: string, w: Watch, c: WatchCheck) {
-  const checks = [...(w.checks || []), c].slice(-8);
-  const ageD = w.publishedAt ? (Date.now() - Date.parse(w.publishedAt)) / (24 * HOUR) : (Date.now() - Date.parse(w.createdAt)) / (24 * HOUR);
-  const done = ageD >= WATCH_DAYS;
+  const ranked = !!w.keyword?.trim();
+  const checks = [...(w.checks || []), c].slice(ranked ? -RANK_KEEP : -8);
+  const sincePub = (Date.now() - Date.parse(w.publishedAt || w.createdAt)) / (24 * HOUR), sinceAdd = (Date.now() - Date.parse(w.createdAt)) / (24 * HOUR);
+  const done = ranked ? sinceAdd >= RANK_DAYS && sincePub >= WATCH_DAYS : sincePub >= WATCH_DAYS;
   await adminDb.collection(WATCH_COL).doc(id).set(JSON.parse(JSON.stringify({ checks, done })), { merge: true });
   return { ...w, checks, done };
 }
