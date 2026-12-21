@@ -2,6 +2,7 @@ import { requireAccess } from "@/lib/blog-check/guard";
 import { getPrefs, savePrefs, Prefs } from "@/lib/blog-check/prefs";
 import { parseBlogId } from "@/lib/blog-check/rss";
 import { mailReady } from "@/lib/blog-check/mail";
+import { detectBlog } from "@/lib/blog-check/platforms";
 
 export const maxDuration = 15;
 
@@ -29,6 +30,9 @@ export async function POST(request: Request) {
       if (e && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) return Response.json({ error: "메일 주소를 확인하세요." }, { status: 400 });
       patch.email = e || auth.email;
     }
+    // 진단에서 넣은 값: 다른 화면(키워드·글쓰기 추천)이 이어서 쓴다. 블로그로 읽을 수 있는 값만 받는다.
+    if (typeof b.lastBlog === "string" && detectBlog(b.lastBlog)) patch.lastBlog = b.lastBlog.trim().slice(0, 300);
+    if (typeof b.lastPost === "string" && detectBlog(b.lastPost)) patch.lastPost = b.lastPost.trim().slice(0, 500);
     if (typeof b.weeklyMail === "boolean") patch.weeklyMail = b.weeklyMail;
     if (typeof b.autoWatch === "boolean") patch.autoWatch = b.autoWatch;
     if (b.weeklyGoal != null) patch.weeklyGoal = Math.max(1, Math.min(14, Math.round(Number(b.weeklyGoal)) || 3));

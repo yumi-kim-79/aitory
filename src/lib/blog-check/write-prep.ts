@@ -6,16 +6,16 @@ import { quickTitleCheck } from "./blog-score";
 import { runRules } from "./rules";
 
 const DAY = 86400000;
-const norm = (s: string) => s.replace(/\s/g, "").toLowerCase();
-const postDate = (s?: string) => (s && /^\d{8}$/.test(s) ? Date.parse(`${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}T00:00:00+09:00`) : NaN);
+export const norm = (s: string) => s.replace(/\s/g, "").toLowerCase();
+export const postDate = (s?: string) => (s && /^\d{8}$/.test(s) ? Date.parse(`${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}T00:00:00+09:00`) : NaN);
 
 // ── 1. 주제 추천 ─────────────────────────────────────────────
 
-const STOP = new Set(["방법", "하는법", "하는", "하기", "정리", "총정리", "후기", "리뷰", "추천", "비교", "이유", "정보", "소개", "사용법", "사용", "가이드", "완벽", "최신", "무료", "유료", "기준", "차이", "이란", "무엇", "어떻게", "그리고", "에서", "으로", "까지", "부터", "오늘", "이번", "내가", "직접", "가지", "있는", "없는", "위한", "대한", "관련", "때", "것", "수", "지금", "진짜", "정말", "모든", "같은", "많은", "좋은", "쉽게", "바로", "우리", "제가", "소식", "하나", "뭐가", "해야", "feat", "the", "and", "for", "with"]);
-const trimJosa = (w: string) => (w.length >= 3 ? w.replace(/(으로|에서|에게|까지|부터|이란|이나|이랑|하고|이라|은|는|이|가|을|를|의|에|로|와|과|도|만)$/, "") : w);
+export const STOP = new Set(["방법", "하는법", "하는", "하기", "정리", "총정리", "후기", "리뷰", "추천", "비교", "이유", "정보", "소개", "사용법", "사용", "가이드", "완벽", "최신", "무료", "유료", "기준", "차이", "이란", "무엇", "어떻게", "그리고", "에서", "으로", "까지", "부터", "오늘", "이번", "내가", "직접", "가지", "있는", "없는", "위한", "대한", "관련", "때", "것", "수", "지금", "진짜", "정말", "모든", "같은", "많은", "좋은", "쉽게", "바로", "우리", "제가", "소식", "하나", "뭐가", "해야", "안내", "사전", "공지", "이벤트", "신청", "일정", "결과", "확인", "feat", "the", "and", "for", "with"]);
+export const trimJosa = (w: string) => (w.length >= 3 ? w.replace(/(으로|에서|에게|까지|부터|이란|이나|이랑|하고|이라|은|는|이|가|을|를|의|에|로|와|과|도|만)$/, "") : w);
 // 말끝(할까, 3가지, 사장님 …)으로 끝나는 한글 낱말은 검색어가 되기 어려워 뺀다. 영문·숫자만으로 된 낱말에는 쓰지 않는다.
 const TAIL = /(까|요|죠|세요|하는|되는|하기|되기|가지|님|해야|뭐가)$/;
-const tailWord = (w: string) => /[가-힣]/.test(w) && TAIL.test(w);
+export const tailWord = (w: string) => /[가-힣]/.test(w) && TAIL.test(w);
 /** 조사 이/가를 받침에 맞게 고른다. */
 const iGa = (w: string) => { const c = w.charCodeAt(w.length - 1); return c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 > 0 ? "이" : "가"; };
 // 주제를 알려 주지 못하는 카테고리 이름
@@ -59,7 +59,7 @@ export interface Idea {
   why: string;
 }
 
-function growthOf(data: { period: string; ratio: number }[]): number | null {
+export function growthOf(data: { period: string; ratio: number }[]): number | null {
   if (data.length < 28) return null;
   const avg = (a: { ratio: number }[]) => a.reduce((s, d) => s + d.ratio, 0) / Math.max(1, a.length);
   const late = avg(data.slice(-14)), early = avg(data.slice(-42, -14));

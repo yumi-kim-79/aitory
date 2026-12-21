@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useApi } from "@/components/blog-check/ui";
 
-export interface MyPrefs { blogId?: string; email?: string; weeklyMail?: boolean; autoWatch?: boolean; weeklyGoal?: number; citationsMonth?: number | null }
+export interface MyPrefs { lastBlog?: string; lastPost?: string; blogId?: string; email?: string; weeklyMail?: boolean; autoWatch?: boolean; weeklyGoal?: number; citationsMonth?: number | null }
 
 /**
  * 내 블로그와 내 설정. 서버에 저장한 값이 먼저고, 없으면 블로그 분석에서 마지막으로 넣은 아이디를 쓴다.
@@ -35,6 +35,48 @@ export function useMyBlog() {
     return j.prefs as MyPrefs;
   }, [api]);
   return { prefs, blog, setBlog, save, loaded, mailReady };
+}
+
+const SOURCE_KEY = "postfit-source";
+export interface MySource { blog?: string; post?: string }
+const readLocalSource = (): MySource => {
+  let s: MySource = {};
+  try { s = JSON.parse(localStorage.getItem(SOURCE_KEY) || "null") || {}; } catch { /* 무시 */ }
+  if (!s.blog) { try { s.blog = JSON.parse(localStorage.getItem("blogcheck-blog") || "null")?.blog || undefined; } catch { /* 무시 */ } }
+  return s;
+};
+type Api = ReturnType<typeof useApi>;
+/**
+ * 진단에서 넣은 블로그(아이디·주소)나 글 주소를 기억해 둔다. 이 브라우저와 내 설정(서버) 양쪽에 남겨
+ * 키워드·글쓰기 화면의 맞춤 추천이 다시 묻지 않고 쓴다. 저장에 실패해도 진단에는 영향이 없다.
+ */
+export function rememberSource(api: Api, patch: MySource) {
+  const clean: MySource = { ...(patch.blog?.trim() ? { blog: patch.blog.trim() } : {}), ...(patch.post?.trim() ? { post: patch.post.trim() } : {}) };
+  if (!clean.blog && !clean.post) return;
+  try { localStorage.setItem(SOURCE_KEY, JSON.stringify({ ...readLocalSource(), ...clean })); } catch { /* 무시 */ }
+  api("/api/blog-check/prefs", { body: { ...(clean.blog ? { lastBlog: clean.blog } : {}), ...(clean.post ? { lastPost: clean.post } : {}) } }).catch(() => {});
+}
+/** 진단에서 마지막으로 넣은 블로그와 글 주소. 이 브라우저에 없으면 내 설정(서버)에서 가져온다. */
+export function useMySource() {
+  const api = useApi();
+  const [src, setSrc] = useState<MySource>({});
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const s = readLocalSource();
+      if (!s.blog || !s.post) {
+        try {
+          const p = ((await (await api("/api/blog-check/prefs")).json()).prefs || {}) as MyPrefs;
+          s.blog = s.blog || p.lastBlog || p.blogId || undefined;
+          s.post = s.post || p.lastPost || undefined;
+        } catch { /* 설정 없이도 화면은 뜬다 */ }
+      }
+      if (alive) { setSrc(s); setLoaded(true); }
+    })();
+    return () => { alive = false; };
+  }, [api]);
+  return { ...src, loaded };
 }
 
 export const errBox = "mt-3 rounded-xl bg-[rgba(251,113,133,0.12)] px-4 py-3 text-sm text-[#fb7185]";

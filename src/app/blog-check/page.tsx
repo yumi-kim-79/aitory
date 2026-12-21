@@ -6,6 +6,7 @@ import { Bar, btnCls, btnGhostCls, Card, Empty, Gauge, GradeBadge, inputCls, Rad
 import type { BlogDiagnosis, IndexScore, ManualStats } from "@/lib/blog-check/blog-score";
 import type { PostFix } from "@/lib/blog-check/fixes";
 import { ShareCard } from "@/components/blog-check/ShareCard";
+import { rememberSource } from "@/components/blog-check/my-blog";
 import { AXES, gradeOf } from "@/lib/blog-check/rubric";
 
 interface Recent {
@@ -145,6 +146,7 @@ export default function BlogAnalysisPage() {
       loadHistory();
       try {
         localStorage.setItem("blogcheck-blog", JSON.stringify({ blog, manual: m }));
+        rememberSource(api, { blog });
         if (json.blog?.mateTopic) localStorage.setItem("blogcheck-mate-topic", json.blog.mateTopic);
       } catch { /* 무시 */ }
     } catch (e) {

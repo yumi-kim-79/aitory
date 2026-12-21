@@ -10,6 +10,7 @@ import type { WriteResult } from "@/lib/blog-check/ai-write";
 import PlatformSelect, { SeoCard, useRememberedPlatform } from "@/components/blog-check/PlatformSelect";
 import type { PlatformKey } from "@/lib/blog-check/platforms";
 import type { SeoCheck } from "@/lib/blog-check/seo-check";
+import { rememberSource } from "@/components/blog-check/my-blog";
 
 interface Result {
   id: string; stage: "pre" | "post"; title: string; keyword: string; total: number; grade: string; ai: boolean;
@@ -97,6 +98,7 @@ export default function DraftPage() {
           if (msg.done) {
             setRes(msg.done);
             if (msg.done.platform && msg.done.url) setPlatform(msg.done.platform);
+            if (msg.done.url || u.trim()) rememberSource(api, { post: msg.done.url || u.trim() });
             if (msg.done.fetchedBody) { setBody(msg.done.fetchedBody); setStage("post"); if (msg.done.url) setUrl(msg.done.url); if (!t.trim()) setTitle(msg.done.title); if (over || photos === "") setPhotos(String(msg.done.metrics?.imgN ?? "")); }
             if (msg.done.id) loadSaved();
           }

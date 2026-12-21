@@ -2,7 +2,7 @@
 import { adminDb } from "@/lib/firebase-admin";
 import type { Access } from "./guard";
 
-export interface Prefs { uid: string; blogId?: string; email?: string; weeklyMail?: boolean; autoWatch?: boolean; weeklyGoal?: number; citationsMonth?: number | null; updatedAt?: string }
+export interface Prefs { uid: string; blogId?: string; email?: string; weeklyMail?: boolean; autoWatch?: boolean; weeklyGoal?: number; citationsMonth?: number | null; /** 진단에서 마지막으로 넣은 블로그(아이디·주소, 플랫폼 무관)와 글 주소. 맞춤 추천이 이어서 쓴다. */ lastBlog?: string; lastPost?: string; updatedAt?: string }
 const COL = "blogcheck_prefs";
 
 export async function getPrefs(a: Pick<Access, "sid">): Promise<Prefs> {
