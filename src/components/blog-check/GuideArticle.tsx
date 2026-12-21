@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { BcLink as Link } from "@/components/blog-check/site";
 import { GUIDES, type GuideArticle } from "@/lib/blog-check/guide";
 
 /** 가이드 글 한 편. 로그인 없이 누구나 읽을 수 있다. */

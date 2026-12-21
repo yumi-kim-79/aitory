@@ -20,7 +20,7 @@ function draw(d: ShareData): HTMLCanvasElement {
   g.fillStyle = glow; g.fillRect(0, 0, W, H);
 
   g.textAlign = "left"; g.textBaseline = "alphabetic";
-  g.fillStyle = "#22d3ee"; g.font = font(34); g.fillText("Aitory 블로그 진단", 80, 110);
+  g.fillStyle = "#22d3ee"; g.font = font(34); g.fillText("포스트핏 블로그 진단", 80, 110);
   g.textAlign = "right"; g.fillStyle = "#8a99ad"; g.font = font(28, 500); g.fillText(d.date, W - 80, 110);
 
   // 블로그 이름 (길면 줄인다)
@@ -53,7 +53,7 @@ function draw(d: ShareData): HTMLCanvasElement {
   box(570, "메이트 적합도", d.b, d.bGrade);
 
   g.textAlign = "center"; g.fillStyle = "#56657a"; g.font = font(26, 500);
-  g.fillText("공개 자료로 계산한 참고 점수입니다 · aitory.vercel.app/blog-check", W / 2, 1010);
+  g.fillText("공개 자료로 계산한 참고 점수입니다 · postfit.kr", W / 2, 1010);
   return c;
 }
 
@@ -63,7 +63,7 @@ export function ShareCard({ data }: { data: ShareData }) {
     try {
       const url = draw(data).toDataURL("image/png");
       const a = document.createElement("a");
-      a.href = url; a.download = `aitory-${data.blogId}-${data.date.replace(/[^\d]/g, "")}.png`;
+      a.href = url; a.download = `postfit-${data.blogId}-${data.date.replace(/[^\d]/g, "")}.png`;
       document.body.appendChild(a); a.click(); a.remove();
       setMsg("그림을 저장했습니다.");
     } catch { setMsg("이 브라우저에서는 그림을 만들지 못했습니다."); }

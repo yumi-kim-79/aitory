@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { BcLink as Link } from "@/components/blog-check/site";
 import { useCallback, useEffect, useState } from "react";
 import { btnCls, btnGhostCls, C, Card, Empty, GradeBadge, inputCls, useApi } from "@/components/blog-check/ui";
 import { errBox, useMyBlog } from "@/components/blog-check/my-blog";

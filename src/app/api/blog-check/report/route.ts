@@ -1,10 +1,12 @@
+import { POSTFIT_URL } from "@/lib/blog-check/site";
 import { requireAccess, scopedDocs } from "@/lib/blog-check/guard";
 import { getPrefs } from "@/lib/blog-check/prefs";
 import { buildWeeklyReport, reportHtml, reportSubject } from "@/lib/blog-check/report";
 import { mailReady, sendMail } from "@/lib/blog-check/mail";
 
 export const maxDuration = 60;
-const site = (request: Request) => process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin;
+// 메일 속 단추는 늘 포스트핏 주소로 건다
+const site = () => POSTFIT_URL;
 
 /** 지금까지의 7일을 묶은 리포트 미리보기와 지난 리포트 목록. */
 export async function GET(request: Request) {
@@ -31,7 +33,7 @@ export async function POST(request: Request) {
     if (!prefs.blogId) return Response.json({ error: "먼저 내 블로그를 정해 주세요." }, { status: 400 });
     if (!mailReady()) return Response.json({ error: "메일 발송 서비스가 아직 연결되지 않았습니다." }, { status: 503 });
     const report = await buildWeeklyReport(auth, prefs);
-    const sent = await sendMail(prefs.email || auth.email, reportSubject(report), reportHtml(report, site(request)));
+    const sent = await sendMail(prefs.email || auth.email, reportSubject(report), reportHtml(report, site()));
     if (!sent.ok) return Response.json({ error: sent.error }, { status: 502 });
     return Response.json({ success: true, to: prefs.email || auth.email });
   } catch (error) {

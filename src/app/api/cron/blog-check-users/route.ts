@@ -1,3 +1,4 @@
+import { POSTFIT_URL } from "@/lib/blog-check/site";
 import { adminDb } from "@/lib/firebase-admin";
 import { allPrefs } from "@/lib/blog-check/prefs";
 import { runWatchJob } from "@/lib/blog-check/watch";
@@ -26,7 +27,7 @@ export async function GET(request: Request) {
     const reports = { built: 0, mailed: 0, failed: 0 };
     if (kst.getUTCDay() === 1 || new URL(request.url).searchParams.get("report") === "1") {
       const yesterday = new Date(kst.getTime() - 86400000).toISOString().slice(0, 10);
-      const site = process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin;
+      const site = POSTFIT_URL;
       for (const p of prefs) {
         if (Date.now() - started > 52000) break;
         const id = `${p.uid}_${yesterday}`;

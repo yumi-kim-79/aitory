@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import { BcLink as Link } from "@/components/blog-check/site";
 import { btnCls, Card, Empty, inputCls, useApi } from "@/components/blog-check/ui";
 
 interface Kw { title: string; traffic: string }
