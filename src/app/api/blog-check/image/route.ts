@@ -1,7 +1,14 @@
-import { giveBackQuota, requireAccess, requirePlan, takeQuota } from "@/lib/blog-check/guard";
-import { IMAGE_DESC_MAX, imageReady, makeImage } from "@/lib/blog-check/ai-image";
+import { giveBackQuota, requireAccess, requireAdmin, requirePlan, takeQuota } from "@/lib/blog-check/guard";
+import { IMAGE_DESC_MAX, imageReady, keyFingerprint, makeImage } from "@/lib/blog-check/ai-image";
 
 export const maxDuration = 120;
+
+/** 관리자 확인용: 서버에 들어 있는 이미지 생성 키의 길이와 지문(키 자체는 아님), 쓰는 모델. */
+export async function GET(request: Request) {
+  const auth = await requireAdmin(request);
+  if (auth instanceof Response) return auth;
+  return Response.json(keyFingerprint());
+}
 
 /** AI 이미지 만들기(프로): 초안·완성본의 【AI 이미지: 장면】 한 곳에 넣을 이미지를 만든다. 결과는 서버에 저장하지 않는다. */
 export async function POST(request: Request) {

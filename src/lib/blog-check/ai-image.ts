@@ -1,13 +1,18 @@
 // 초안·완성본의 【AI 이미지: 장면】 자리에 넣을 이미지를 구글 제미나이로 만든다(프로 기능).
 // 화면 캡처, 실제 제품·장소 사진처럼 지어내면 안 되는 것은 만들지 않는다. 그런 자리는 글에 【캡처: …】로 남긴다.
 // 환경변수: GEMINI_API_KEY(필수), GEMINI_IMAGE_MODEL(선택, 모델을 바꿀 때).
+import { createHash } from "node:crypto";
 import { adminDb } from "@/lib/firebase-admin";
 import { FieldValue } from "firebase-admin/firestore";
 
 // 앱몬스터 블로그 이미지를 만들 때 써 온 것과 같은 호출 방식·모델이다.
 export const IMAGE_MODEL = process.env.GEMINI_IMAGE_MODEL || "gemini-3.1-flash-image";
 const ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${IMAGE_MODEL}:generateContent`;
-export const imageReady = () => !!process.env.GEMINI_API_KEY;
+/** 환경변수에 붙여 넣다 섞인 공백·줄바꿈·따옴표를 떼어 낸 키 */
+const apiKey = () => (process.env.GEMINI_API_KEY || "").trim().replace(/^["']|["']$/g, "").trim();
+export const imageReady = () => !!apiKey();
+/** 서버에 들어 있는 키가 내가 넣으려던 키와 같은지 견줄 때 쓰는 지문. 키 자체는 내보내지 않는다. */
+export const keyFingerprint = () => { const k = apiKey(); return { length: k.length, fingerprint: k ? createHash("sha256").update(k).digest("hex").slice(0, 10) : "", model: IMAGE_MODEL }; };
 export const IMAGE_DESC_MAX = 300;
 
 export interface MadeImage { mime: string; data: string }
@@ -48,7 +53,7 @@ const kstToday = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slic
 
 /** 장면 설명 한 줄로 정사각형 이미지 한 장을 만든다. 글자와 로고, 실제 화면은 넣지 않게 한다. */
 export async function makeImage(o: { desc: string; title?: string; keyword?: string }): Promise<MadeImage> {
-  const key = process.env.GEMINI_API_KEY;
+  const key = apiKey();
   if (!key) throw new Error("이미지 생성 키(GEMINI_API_KEY)가 설정되지 않았습니다.");
   const prompt = [
     "블로그 글 본문에 넣을 사진 한 장을 만든다.",
