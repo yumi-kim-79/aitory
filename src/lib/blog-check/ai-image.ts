@@ -53,15 +53,45 @@ const kstToday = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slic
 
 /** 장면 설명 한 줄로 정사각형 이미지 한 장을 만든다. 글자와 로고, 실제 화면은 넣지 않게 한다. */
 export async function makeImage(o: { desc: string; title?: string; keyword?: string }): Promise<MadeImage> {
-  const key = apiKey();
-  if (!key) throw new Error("이미지 생성 키(GEMINI_API_KEY)가 설정되지 않았습니다.");
-  const prompt = [
+  return generate([
     "블로그 글 본문에 넣을 사진 한 장을 만든다.",
     `장면: ${o.desc.slice(0, IMAGE_DESC_MAX)}`,
     o.title || o.keyword ? `글의 주제: ${(o.title || o.keyword || "").slice(0, 80)}` : "",
     "조건: 실제로 찍은 듯한 자연스러운 사진, 정사각형 구도, 밝고 깔끔한 배경.",
     "글자, 숫자, 자막, 로고, 워터마크, 상표는 넣지 않는다. 앱이나 웹사이트의 실제 화면을 흉내 내지 않는다. 실존 인물의 얼굴을 그리지 않는다.",
-  ].filter(Boolean).join("\n");
+  ].filter(Boolean).join("\n"));
+}
+
+/** 표지 배경의 그림 방식. 화면의 고르는 칸과 함께 쓴다. */
+export const COVER_STYLES = {
+  photo: { label: "실사 사진", prompt: "실제로 찍은 듯한 사진. 자연광, 얕은 심도, 선명한 주제." },
+  illust: { label: "일러스트", prompt: "깔끔한 평면 일러스트. 단순한 도형과 또렷한 색면, 과하지 않은 색 수." },
+  three: { label: "3D 그림", prompt: "부드러운 조명의 3D 렌더링. 둥글고 단순한 형태, 매끈한 질감." },
+  minimal: { label: "단순한 배경", prompt: "여백이 넓은 단순한 구성. 주제를 나타내는 사물 하나만 크게, 배경은 한두 가지 색." },
+} as const;
+export type CoverStyle = keyof typeof COVER_STYLES;
+
+/**
+ * 글 주제에 맞는 표지 배경 한 장을 만든다(울트라의 고급 글).
+ * 제목 글자는 화면에서 따로 얹으므로 그림에는 글자를 넣지 않는다. 아래쪽을 따로 비우라고 하면 사진이 두 장을 이어 붙인 듯 끊겨 나와서(2026-12-22 확인), 한 장면으로 이어지게만 한다.
+ */
+export async function makeCover(o: { scene: string; title: string; keyword?: string; style?: string; tone?: string }): Promise<MadeImage> {
+  const style = COVER_STYLES[(o.style as CoverStyle) in COVER_STYLES ? (o.style as CoverStyle) : "photo"];
+  return generate([
+    "블로그 글의 표지(썸네일) 배경으로 쓸 정사각형 이미지 한 장을 만든다.",
+    `글 제목: ${o.title.slice(0, 80)}`,
+    o.keyword ? `글의 검색어: ${o.keyword.slice(0, 60)}` : "",
+    `장면: ${o.scene.slice(0, IMAGE_DESC_MAX)}`,
+    `그림 방식: ${style.prompt}`,
+    o.tone ? `색과 분위기: ${o.tone.slice(0, 80)}` : "",
+    "구도: 화면 전체가 이어진 한 장의 장면이다. 주제는 화면 가운데에서 조금 위쪽에 크게 두고, 아래쪽은 같은 장면의 바닥·땅·탁자·하늘처럼 단순한 부분이 자연스럽게 이어지게 한다. 화면을 나누거나 띠, 여백, 테두리를 따로 붙이지 않는다. 작은 썸네일로 줄여도 무엇인지 알아볼 수 있어야 한다.",
+    "글자가 보이는 것은 그리지 않는다: 글자, 숫자, 자막, 로고, 워터마크, 상표를 넣지 않고, 지도·간판·표지판·번호판·책 표지·포장지·화면처럼 글자가 적히는 물건은 빼거나 글자가 없는 면만 보이게 한다. 앱이나 웹사이트의 실제 화면을 흉내 내지 않는다. 실존 인물의 얼굴을 그리지 않는다.",
+  ].filter(Boolean).join("\n"));
+}
+
+async function generate(prompt: string): Promise<MadeImage> {
+  const key = apiKey();
+  if (!key) throw new Error("이미지 생성 키(GEMINI_API_KEY)가 설정되지 않았습니다.");
   const res = await fetch(ENDPOINT, {
     method: "POST",
     headers: { "x-goog-api-key": key, "Content-Type": "application/json" },

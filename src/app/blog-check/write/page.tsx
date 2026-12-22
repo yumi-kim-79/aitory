@@ -2,11 +2,12 @@
 
 import KindSelect, { useRememberedKind } from "@/components/blog-check/KindSelect";
 import { useState } from "react";
-import { btnCls, C, Card, inputCls, scoreColor, useApi, PageHead } from "@/components/blog-check/ui";
+import { btnCls, C, Card, inputCls, scoreColor, useApi, PageHead, SectionNav } from "@/components/blog-check/ui";
 import { errBox, noteBox } from "@/components/blog-check/my-blog";
 import type { RivalResult, TitleResult } from "@/lib/blog-check/write-prep";
 import MyRecommend from "@/components/blog-check/Recommend";
-import { PlanTag, UpgradeHint, usePlan, WriteResultView } from "@/components/blog-check/plan-ui";
+import Premium from "@/components/blog-check/Premium";
+import { ImageMaker, PlanTag, UpgradeHint, usePlan, WriteResultView } from "@/components/blog-check/plan-ui";
 import type { WriteResult } from "@/lib/blog-check/ai-write";
 
 const num = (n: number | null | undefined) => (n == null ? "–" : n.toLocaleString());
@@ -178,14 +179,19 @@ export default function WritePage() {
   return (
     <div>
       <PageHead title="글쓰기 준비" desc="글을 쓰기 전에 내 블로그에 맞는 검색어와 글 주제를 추천받고, 제목과 상위 글을 견줘 봅니다." />
+      <div className="mt-4"><SectionNav items={[{ id: "write-recommend", label: "맞춤 추천" }, { id: "write-titles", label: "제목 비교" }, { id: "write-rivals", label: "경쟁 글 비교" }, { id: "write-compose", label: "AI 초안 쓰기" }, { id: "write-premium", label: "고급 글·표지" }, { id: "write-image", label: "AI 이미지" }]} /></div>
       <div className="mt-6 space-y-5">
+        <div id="write-recommend" className="scroll-mt-20" />
         <MyRecommend actions={[
           { label: "이 검색어로 제목 비교", run: (k) => { setKw(k); document.getElementById("write-titles")?.scrollIntoView({ behavior: "smooth" }); } },
           { label: "이 검색어로 AI 초안 쓰기", run: (k) => { setKw(k); document.getElementById("write-compose")?.scrollIntoView({ behavior: "smooth" }); setTimeout(() => document.getElementById("compose-run")?.focus({ preventScroll: true }), 400); } },
+          { label: "이 검색어로 고급 글 만들기", run: (k) => { setKw(k); document.getElementById("write-premium")?.scrollIntoView({ behavior: "smooth" }); setTimeout(() => document.getElementById("premium-memos")?.focus({ preventScroll: true }), 400); } },
         ]} />
         <div id="write-titles" className="scroll-mt-20"><Titles keyword={kw} /></div>
-        <Rivals />
+        <div id="write-rivals" className="scroll-mt-20"><Rivals /></div>
         <div id="write-compose" className="scroll-mt-20"><Compose keyword={kw} /></div>
+        <div id="write-premium" className="scroll-mt-20"><Premium keyword={kw} /></div>
+        <div id="write-image" className="scroll-mt-20"><Card title={<>AI 이미지 만들기 <PlanTag need="pro" /></>}><ImageMaker /></Card></div>
       </div>
     </div>
   );

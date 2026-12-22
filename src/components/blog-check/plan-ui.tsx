@@ -45,7 +45,7 @@ function download(name: string, text: string) {
 export const downloadText = download;
 
 /** 【AI 이미지: 장면】 한 곳. 장면 설명을 고쳐서 이미지를 만들고 내려받는다(프로). */
-function AiSlot({ n, slot, title }: { n: number; slot: ImageSlot; title: string }) {
+function AiSlot({ n, slot, title, placeholder }: { n: number; slot: ImageSlot; title: string; placeholder?: string }) {
   const api = useApi();
   const plan = usePlan();
   const [desc, setDesc] = useState(slot.text);
@@ -71,7 +71,7 @@ function AiSlot({ n, slot, title }: { n: number; slot: ImageSlot; title: string 
     <li className="rounded-xl bg-[#0f1620] p-3">
       <p className="text-xs font-bold text-[#c4b5fd]">AI 이미지 {n}</p>
       <div className="mt-2 flex flex-col gap-2 md:flex-row">
-        <input className={inputCls + " !text-[13px]"} value={desc} maxLength={300} onChange={(e) => setDesc(e.target.value)} aria-label={`AI 이미지 ${n} 장면 설명`} />
+        <input className={inputCls + " !text-[13px]"} value={desc} maxLength={300} onChange={(e) => setDesc(e.target.value)} placeholder={placeholder} aria-label={`AI 이미지 ${n} 장면 설명`} />
         {plan.can("pro") && <button type="button" className={btnGhostCls + " shrink-0"} disabled={busy || desc.trim().length < 5} onClick={make}>{busy ? "만드는 중 (10~30초)" : src ? "다시 만들기" : "이미지 만들기"}</button>}
       </div>
       {error && <p className="mt-2 text-[13px] text-[#fb7185]">{error}</p>}
@@ -83,6 +83,29 @@ function AiSlot({ n, slot, title }: { n: number; slot: ImageSlot; title: string 
         </div>
       )}
     </li>
+  );
+}
+
+/**
+ * 초안 없이도 쓰는 AI 이미지 만들기(프로). 장면을 한 줄로 적으면 본문에 넣을 정사각형 이미지를 만든다.
+ * 초안·완성본을 만들면 그 글의 【AI 이미지: …】 자리는 결과 아래에 따로 나온다.
+ */
+export function ImageMaker() {
+  const plan = usePlan();
+  const [topic, setTopic] = useState("");
+  const left = plan.left("image");
+  return (
+    <div>
+      <p className="text-[13px] leading-relaxed text-[#c8d3e0]">장면을 한 줄로 적으면 글 본문에 넣을 정사각형 이미지를 만들어 드립니다. 분위기나 상황을 보여 주는 사진에 쓰고, 앱 화면이나 실제 제품·장소 사진은 직접 캡처해 넣어 주세요. AI 초안이나 고급 글을 만들면 그 글에 맞는 이미지 자리가 결과 아래에 따로 나옵니다.</p>
+      {!plan.can("pro") ? <div className="mt-3"><UpgradeHint need="pro" what="AI 이미지 만들기" /></div> : (
+        <>
+          {left != null && <p className="mt-2 px-1 text-xs text-[#8a99ad]">이번 달 남은 이미지 <b className="text-[#eef4fb]">{left}</b>장</p>}
+          <input id="image-topic" className={inputCls + " mt-2 !text-[13px]"} value={topic} maxLength={80} onChange={(e) => setTopic(e.target.value)} placeholder="(선택) 글의 주제나 제목 예: 아이폰 배터리 교체 비용" aria-label="글의 주제나 제목 (선택)" />
+          <ul className="mt-2"><AiSlot n={1} slot={{ kind: "ai", text: "" }} title={topic.trim() || "AI 이미지"} placeholder="만들 장면 예: 서비스센터 접수대에서 직원에게 휴대폰을 건네는 손" /></ul>
+          <p className="mt-2 text-xs text-[#56657a]">만든 이미지는 서버에 저장하지 않으니 바로 내려받으세요. 글에는 AI로 만든 이미지라고 밝혀 주세요.</p>
+        </>
+      )}
+    </div>
   );
 }
 

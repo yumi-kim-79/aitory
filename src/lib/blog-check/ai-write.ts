@@ -16,7 +16,7 @@ async function ask(prompt: string, system: string): Promise<string> {
   return res.content.map((b) => (b.type === "text" ? b.text : "")).join("");
 }
 
-const format = (kind?: string) => { const K = kindOf(kind); return `글의 틀:
+export const format = (kind?: string) => { const K = kindOf(kind); return `글의 틀:
 - 제목: 공백 포함 ${K.title[0]}자 이내, 특수문자 없음, 목표 검색어가 있으면 그 검색어로 시작.
 - 맨 앞에 핵심을 세 줄로 요약한다("3줄 요약" 소제목).
 - 소제목은 ${K.heads[0]}~${K.heads[1]}개, 마크다운 "## "로 쓴다. 문단은 두세 문장마다 줄을 나눈다.
@@ -59,7 +59,7 @@ export function imageSlots(body: string): ImageSlot[] {
   return out;
 }
 
-function parse(text: string): { title: string; body: string; changes: string[] } | null {
+export function parse(text: string): { title: string; body: string; changes: string[] } | null {
   const t = text.split("===제목===")[1], b = text.split("===본문===")[1];
   if (!t || !b) return null;
   const title = t.split("===본문===")[0].trim().split("\n")[0].replace(/^#+\s*/, "").trim();
@@ -70,7 +70,7 @@ function parse(text: string): { title: string; body: string; changes: string[] }
 }
 
 const ruleTotal = (input: DraftInput) => summarize(runRules(input), null, !!input.keyword).total;
-const finish = (p: { title: string; body: string; changes: string[] }, base: Pick<DraftInput, "keyword" | "kind">, before?: number, slots = imageSlots(p.body)): WriteResult => ({
+export const finish = (p: { title: string; body: string; changes: string[] }, base: Pick<DraftInput, "keyword" | "kind">, before?: number, slots = imageSlots(p.body)): WriteResult => ({
   ...p, slots,
   expMarks: (p.body.match(/【경험/g) || []).length, imgMarks: slots.length, chars: p.body.replace(/\s/g, "").length,
   ruleTotal: ruleTotal({ title: p.title, body: p.body, keyword: base.keyword, kind: base.kind, stage: "pre", photosManual: null }),
