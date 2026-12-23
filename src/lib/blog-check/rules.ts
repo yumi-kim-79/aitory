@@ -53,6 +53,10 @@ export interface RuleResult {
   metrics: RuleMetrics;
   sections: SectionSignal[];
   cleanText: string;
+  /** 경험 문장·구체 사실·순서 표현을 센 구간. 소제목이 없으면 본문을 나눈 부분들이다. */
+  scored?: SectionSignal[];
+  /** 소제목을 찾지 못해 본문을 나눠서 본 글 */
+  noHeads?: boolean;
   /** 채점에 쓴 글 종류 */
   kind: string;
   /** 이 글 종류에서는 보지 않아 뺀 항목 */
@@ -110,7 +114,20 @@ export function runRules(input: DraftInput): RuleResult {
       first: ss[0] || h.text,
     };
   });
-  const core = secs.filter((s) => !s.meta && s.chars > 40);
+  let core = secs.filter((s) => !s.meta && s.chars > 40);
+  // 소제목을 찾지 못한 글은 0점으로 두지 않고, 본문을 최대 4부분으로 나눠 부분마다 같은 기준으로 본다
+  const noHeads = !core.length;
+  if (noHeads) {
+    let ps = P.text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+    if (ps.length < 2) ps = P.text.split("\n").map((p) => p.trim()).filter(Boolean);
+    const n = Math.min(4, ps.length);
+    core = Array.from({ length: n }, (_, k) => {
+      const body = ps.slice(Math.floor((k * ps.length) / n), Math.floor(((k + 1) * ps.length) / n)).join("\n");
+      const ss = sentencesOf(body);
+      return { head: n > 1 ? `본문 ${k + 1}번째 부분` : "본문", meta: false, chars: body.replace(/\s/g, "").length, fpN: ss.filter(hasFirstPerson).length, ord: orderCount(body), facts: factCount(body), first: ss[0] || "" };
+    }).filter((s) => s.chars > 40);
+  }
+  const at = (s: SectionSignal) => (noHeads ? `${s.head}에` : `"${s.head}" 소제목에`);
   const plain = P.text.replace(/^#{1,6}\s+/gm, "").replace(/[*_`>|]/g, "");
   const chars = plain.replace(/\s/g, "").length;
   const allS = sentencesOf(P.text);
@@ -160,9 +177,9 @@ export function runRules(input: DraftInput): RuleResult {
   if (tLen > tFull) add({ axis: "title", reason: `제목이 공백 포함 ${tLen}자입니다. ${tFull}자 이내로 줄이세요.`, quote: title });
   if (tBad.length) add({ axis: "title", reason: `제목에 특수문자 ${tBad.map((c) => `"${c}"`).join(" ")}가 있습니다. 고유 명칭의 기호가 아니면 빼세요.`, quote: title });
   if (kw && !tKwExact) add({ axis: "title", reason: `목표 검색어 "${kw}"가 제목 맨 앞에 그대로 있지 않습니다.`, quote: title });
-  core.filter((s) => s.fpN < K.fpMin).forEach((s) => add({ axis: "experience", reason: `"${s.head}" 소제목에 1인칭 문장이 ${s.fpN}개뿐입니다(기준 ${K.fpMin}개).`, quote: s.first, ask: K.fpAsk }));
-  core.filter((s) => s.facts < 1).forEach((s) => add({ axis: "expertise", reason: `"${s.head}" 소제목에 ${K.facts} 같은 구체 사실이 없습니다.`, quote: s.first }));
-  if (K.order) core.filter((s) => s.ord < 2).forEach((s) => add({ axis: "readability", reason: `"${s.head}" 소제목에 순서 표현(먼저, 그다음, 이어서, 마지막으로)이 ${s.ord}개입니다.`, quote: s.first }));
+  core.filter((s) => s.fpN < K.fpMin).forEach((s) => add({ axis: "experience", reason: `${at(s)} 1인칭 문장이 ${s.fpN}개뿐입니다(기준 ${K.fpMin}개).`, quote: s.first, ask: K.fpAsk }));
+  core.filter((s) => s.facts < 1).forEach((s) => add({ axis: "expertise", reason: `${at(s)} ${K.facts} 같은 구체 사실이 없습니다.`, quote: s.first }));
+  if (K.order) core.filter((s) => s.ord < 2).forEach((s) => add({ axis: "readability", reason: `${at(s)} 순서 표현(먼저, 그다음, 이어서, 마지막으로)이 ${s.ord}개입니다.`, quote: s.first }));
   longParas.slice(0, 5).forEach((p) => add({ axis: "readability", reason: `3줄을 넘는 문단입니다(약 ${pLines(p)}줄). 두 문단으로 나누세요.`, quote: clip(p) }));
   hype.forEach((h) => add({ axis: "accuracy", reason: `과장 표현 "${h.w}"이 있습니다.`, quote: h.s }));
   if (!hasSummary) add({ axis: "readability", reason: "글 앞부분에 3줄 요약이 없습니다." });
@@ -175,6 +192,8 @@ export function runRules(input: DraftInput): RuleResult {
     scores: S,
     findings: F,
     sections: secs,
+    scored: core,
+    noHeads,
     cleanText: P.text,
     kind: K.label,
     skip,
@@ -210,8 +229,13 @@ export function summarize(rule: RuleResult, aiScores: Record<string, number> | n
     const its = items.filter((i) => i.axis === a.key);
     // 이 글 종류에서 뺀 항목이 있는 축은 남은 항목의 비율로 축 만점에 맞춘다
     const cut = ITEMS.some((it) => it.axis === a.key && rule.skip.includes(it.id));
-    const allMax = its.reduce((s, i) => s + i.max, 0);
-    if (aiScores) axes[a.key] = cut ? (allMax ? (its.reduce((s, i) => s + (i.got || 0), 0) / allMax) * a.max : 0) : its.reduce((s, i) => s + (i.got || 0), 0);
+    if (aiScores) {
+      // AI가 점수를 주지 않은 항목은 0점으로 치지 않고 빼고 계산한다
+      const known = its.filter((i) => i.got != null);
+      const kMax = known.reduce((s, i) => s + i.max, 0);
+      const sum = known.reduce((s, i) => s + (i.got || 0), 0);
+      axes[a.key] = cut || known.length < its.length ? (kMax ? (sum / kMax) * a.max : 0) : sum;
+    }
     else {
       const r = its.filter((i) => i.by === "rule");
       const rMax = r.reduce((s, i) => s + i.max, 0);

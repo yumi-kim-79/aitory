@@ -177,6 +177,8 @@ export function diagnoseBlog(posts: RssPost[], manual: ManualStats, scored: Scor
   bAxes.forEach((a) => a.subs.forEach((s) => { if (s.got != null) s.got = r1(s.got); }));
 
   const a = index(A.label, aAxes);
+  // 인기글 조회수는 공개되지 않아 방문자 수로 어림한 값이므로, 이 지수는 추정으로 표시한다
+  if (views != null) a.estimated = true;
   const b = index(B.label, bAxes);
   const score = r1(a.score * OVERALL_WEIGHT.a + b.score * OVERALL_WEIGHT.b);
   return {

@@ -12,6 +12,9 @@ const BENCH_V = 2;
 const kstDay = (t: number) => new Date(t + 9 * 3600000).toISOString().slice(0, 10);
 const slug = (t: string) => t.replace(/[\/\s]+/g, "-");
 const r1 = (n: number) => Math.round(n * 10) / 10;
+/** 한국 시간 기준 "연-월"과 그달의 며칠째인지 */
+const kstMonth = (t: number) => new Date(t + 9 * 3600000).toISOString().slice(0, 7);
+const kstDate = (t: number) => new Date(t + 9 * 3600000).getUTCDate();
 
 export interface Dist { n: number; min: number; p25: number; median: number; p75: number; max: number }
 export function dist(values: number[]): Dist | null {
@@ -76,7 +79,9 @@ export async function mateBenchmark(topicIn: string, opts: { force?: boolean; bu
   if (!list) return null;
   const ref = adminDb.collection("blogcheck_mate_bench").doc(`${list.month}_${slug(topic)}`);
   const old = (await ref.get()).data() as MateBench | undefined;
-  if (old && !opts.force && old.v === BENCH_V && Date.now() - Date.parse(old.computedAt) < 7 * DAY && old.sampled >= Math.min(5, old.listed)) return old;
+  // 이번 달 인용수는 달이 바뀌면 0부터 다시 쌓이므로, 지난달에 읽은 기준값은 다시 쓰지 않는다
+  const sameMonth = !!old && kstMonth(Date.parse(old.computedAt)) === kstMonth(Date.now());
+  if (old && !opts.force && sameMonth && old.v === BENCH_V && Date.now() - Date.parse(old.computedAt) < 7 * DAY && old.sampled >= Math.min(5, old.listed)) return old;
 
   const ids = [...new Set(list.mates.map((m) => m.blogId).filter(Boolean))].slice(0, 60);
   const deadline = Date.now() + (opts.budgetMs ?? 35000);
@@ -99,7 +104,7 @@ export async function mateBenchmark(topicIn: string, opts: { force?: boolean; bu
     monthNo: cites[0]?.monthNo, selectionMonthNo: cites[0]?.selectionMonthNo,
   };
   // 이번에 읽은 블로그가 예전보다 적으면(시간 부족·차단) 예전 값을 지킨다
-  if (old && old.v === BENCH_V && old.sampled > bench.sampled && Date.now() - Date.parse(old.computedAt) < 30 * DAY) return old;
+  if (old && sameMonth && old.v === BENCH_V && old.sampled > bench.sampled && Date.now() - Date.parse(old.computedAt) < 30 * DAY) return old;
   try { await ref.set(JSON.parse(JSON.stringify(bench))); } catch (e) { console.error("[blog-check/ready] 기준값 저장 실패:", e instanceof Error ? e.message : e); }
   return bench;
 }
@@ -158,12 +163,19 @@ export async function computeReadiness(blogId: string, topicIn: string, opts: { 
   const parts: ReadyPart[] = [];
   const cap = (n: number) => Math.max(0, Math.min(1, n));
   {
-    const cut = bench?.citeMonth?.min ?? null;
+    // 메이트 기준값은 최대 7일 전에 읽은 값이다. 이번 달 인용수는 날마다 쌓이므로,
+    // 읽은 날이 이번 달이 아니면 쓰지 않고, 이번 달이면 오늘 날짜에 맞춰 늘려서 견준다.
+    const readAt = bench ? Date.parse(bench.computedAt) : NaN;
+    const usable = !!bench?.citeMonth && kstMonth(readAt) === kstMonth(Date.now());
+    const grow = usable ? Math.max(1, kstDate(Date.now()) / kstDate(readAt)) : 1;
+    const cut = usable ? Math.round(bench!.citeMonth!.min * grow) : null;
+    const mid = usable ? Math.round(bench!.citeMonth!.median * grow) : null;
+    if (bench?.citeMonth && !usable) notes.push("메이트 인용수 기준값이 지난달에 읽은 값이라 인용수 항목은 빼고 계산했습니다. 잠시 뒤 다시 눌러 주세요.");
     const ratio = citationsMonth != null && cut != null ? (cut > 0 ? cap(citationsMonth / cut) : 1) : null;
     parts.push({
       key: "cite", label: "AI 브리핑 인용수", weight: WEIGHT.cite, ratio,
       mine: citationsMonth != null ? `이번 달 ${num(citationsMonth)}회` : "모름",
-      target: cut != null ? `메이트 최저 ${num(cut)}회 · 중간 ${num(bench!.citeMonth!.median)}회` : "기준 없음",
+      target: cut != null ? `메이트 최저 ${num(cut)}회 · 중간 ${num(mid as number)}회${grow > 1 ? ` (${kstDate(readAt)}일에 읽은 값을 오늘 날짜에 맞춰 늘린 어림)` : ""}` : "기준 없음",
       note: citationsMonth == null ? "메이트가 아닌 블로그의 인용수는 네이버가 공개하지 않습니다. 내 블로그 통계에서 본 이번 달 인용수를 넣으면 계산에 넣습니다." : "같은 달(이번 달) 인용수끼리 견줍니다. 실제 선정은 두 달 전 달 인용수로 정해집니다.",
       todo: ratio != null && ratio < 1 && cut != null ? `인용수를 이번 달 ${num(cut - (citationsMonth || 0))}회 더 올리기. 질문에 바로 답하는 문단(요약·Q&A)을 넣은 글이 인용에 잘 잡힙니다.` : undefined,
     });
@@ -213,7 +225,9 @@ export async function computeReadiness(blogId: string, topicIn: string, opts: { 
   const todos = parts.filter((p) => p.todo && p.ratio != null).sort((a, b) => b.weight * (1 - (b.ratio as number)) - a.weight * (1 - (a.ratio as number))).map((p) => p.todo as string);
   // 선정은 인용수로 정해지므로, 인용수를 모르는 채로 높은 점수가 나와도 "선정권"이라고 하지 않는다
   const noCite = parts.find((p) => p.key === "cite")?.ratio == null;
-  const lv = noCite && score >= 70 ? { level: "인용수 확인 필요", note: "인용수를 빼고 보면 메이트 블로그들과 비슷합니다. 다만 선정은 인용수로 정해지니, 이번 달 인용수를 넣어 실제 거리를 확인하세요." } : levelOf(score);
+  const lv = !known.length ? { level: "계산 못 함", note: "견줄 자료를 하나도 읽지 못해 점수를 내지 못했습니다. 아래 안내를 보고 다시 눌러 주세요." }
+    : !bench ? { level: "메이트 기준 없음", note: "이 주제의 메이트 명단이 아직 없어 메이트와 견주지 못했습니다. 지금 점수는 주제 집중도와 글 품질만 본 값입니다." }
+    : noCite && score >= 70 ? { level: "인용수 확인 필요", note: "인용수를 빼고 보면 메이트 블로그들과 비슷합니다. 다만 선정은 인용수로 정해지니, 이번 달 인용수를 넣어 실제 거리를 확인하세요." } : levelOf(score);
   return {
     blogId, blogName: basics.blogName || basics.nickname || blogId, topic, isMate,
     score, estimated: known.length < parts.length, level: lv.level, levelNote: lv.note,
