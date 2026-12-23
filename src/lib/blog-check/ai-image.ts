@@ -51,41 +51,54 @@ export function geminiError(status: number, text: string): string {
 
 const kstToday = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
 
-/** 장면 설명 한 줄로 정사각형 이미지 한 장을 만든다. 글자와 로고, 실제 화면은 넣지 않게 한다. */
-export async function makeImage(o: { desc: string; title?: string; keyword?: string }): Promise<MadeImage> {
+// 지시문은 영어 틀에 한국어 장면을 끼워 넣는다. 앱몬스터 블로그 이미지를 만들며 다듬은 규칙을 옮겼다:
+// 실제 카메라로 찍은 사진처럼, 글의 주제가 속한 장소와 물건으로, 사람과 풍경은 한국 기준으로, AI 티(떠다니는 아이콘·네온·홀로그램)는 금지.
+const LOOK = "Photorealistic photograph with a shot-on-camera look: full-frame camera, 35mm lens, natural light, realistic textures and reflections, everyday real-world objects.";
+const PLACE = "Setting and people: South Korea unless the scene says another country (ordinary Korean adults in plain everyday clothes, Korean homes, streets, shops and offices). People are invented ordinary people, never the main close-up subject; side or back views are fine.";
+const AVOID = "No floating icons, glowing shields, neon lines, holograms, robots, heavy purple or blue lighting, or perfectly symmetric stock-art composition. No text, letters, numbers, captions, logos, brand marks, trademarked characters or watermarks. Anything that normally carries writing (signboards, maps, license plates, book covers, packaging, posters, menus, wall calendars, clock faces) is left out or shown blank; phone and laptop screens are heavily blurred. Never imitate a real app or website interface. No celebrity or real-person likeness.";
+
+/**
+ * 본문에 넣을 정사각형 이미지 한 장. 장면 설명에 더해 글의 검색어·제목과 그 자리의 본문(context)을 함께 줘서 글 내용에 맞는 사진이 나오게 한다.
+ */
+export async function makeImage(o: { desc: string; title?: string; keyword?: string; context?: string }): Promise<MadeImage> {
   return generate([
-    "블로그 글 본문에 넣을 사진 한 장을 만든다.",
-    `장면: ${o.desc.slice(0, IMAGE_DESC_MAX)}`,
-    o.title || o.keyword ? `글의 주제: ${(o.title || o.keyword || "").slice(0, 80)}` : "",
-    "조건: 실제로 찍은 듯한 자연스러운 사진, 정사각형 구도, 밝고 깔끔한 배경.",
-    "글자, 숫자, 자막, 로고, 워터마크, 상표는 넣지 않는다. 앱이나 웹사이트의 실제 화면을 흉내 내지 않는다. 실존 인물의 얼굴을 그리지 않는다.",
+    "Square image for the body of a Korean blog post.",
+    LOOK,
+    `Scene (follow this exactly; it is written in Korean): ${o.desc.slice(0, IMAGE_DESC_MAX)}`,
+    o.title || o.keyword ? `The blog post is about: ${[o.keyword, o.title].filter(Boolean).join(" / ").slice(0, 140)}` : "",
+    o.context ? `The paragraph this image sits next to (use it to choose the right objects, place and moment; do not draw its words): ${o.context.slice(0, 360)}` : "",
+    "Show the concrete objects, tools, food or place that this post actually talks about, in the moment the scene describes. A reader should be able to tell the topic of the post from the picture alone. Balanced composition filling the frame.",
+    PLACE,
+    AVOID,
   ].filter(Boolean).join("\n"));
 }
 
 /** 표지 배경의 그림 방식. 화면의 고르는 칸과 함께 쓴다. */
 export const COVER_STYLES = {
-  photo: { label: "실사 사진", prompt: "실제로 찍은 듯한 사진. 자연광, 얕은 심도, 선명한 주제." },
-  illust: { label: "일러스트", prompt: "깔끔한 평면 일러스트. 단순한 도형과 또렷한 색면, 과하지 않은 색 수." },
-  three: { label: "3D 그림", prompt: "부드러운 조명의 3D 렌더링. 둥글고 단순한 형태, 매끈한 질감." },
-  minimal: { label: "단순한 배경", prompt: "여백이 넓은 단순한 구성. 주제를 나타내는 사물 하나만 크게, 배경은 한두 가지 색." },
+  photo: { label: "실사 사진", prompt: LOOK },
+  illust: { label: "일러스트", prompt: "Clean flat editorial illustration: simple shapes, clear color fields, a limited palette." },
+  three: { label: "3D 그림", prompt: "Soft-lit 3D render: rounded simple forms, smooth matte materials." },
+  minimal: { label: "단순한 배경", prompt: "Minimal composition with generous empty space: one object that stands for the topic, large, on a one- or two-color background." },
 } as const;
 export type CoverStyle = keyof typeof COVER_STYLES;
 
 /**
- * 글 주제에 맞는 표지 배경 한 장을 만든다(울트라의 고급 글).
- * 제목 글자는 화면에서 따로 얹으므로 그림에는 글자를 넣지 않는다. 아래쪽을 따로 비우라고 하면 사진이 두 장을 이어 붙인 듯 끊겨 나와서(2026-12-22 확인), 한 장면으로 이어지게만 한다.
+ * 글 주제에 맞는 표지(썸네일) 배경 한 장(울트라의 고급 글).
+ * 어느 글에나 쓸 수 있는 배경이 아니라 장소(뒤) + 주제를 상징하는 물건(앞) + 사람(선택)을 한 장에 담는다.
+ * 제목 글자는 화면에서 따로 얹으므로 그림에는 글자를 넣지 않고, 주제는 위쪽 절반에 두고 아래쪽은 어둡게 가라앉힌다.
  */
 export async function makeCover(o: { scene: string; title: string; keyword?: string; style?: string; tone?: string }): Promise<MadeImage> {
-  const style = COVER_STYLES[(o.style as CoverStyle) in COVER_STYLES ? (o.style as CoverStyle) : "photo"];
+  const key = (o.style as CoverStyle) in COVER_STYLES ? (o.style as CoverStyle) : "photo";
   return generate([
-    "블로그 글의 표지(썸네일) 배경으로 쓸 정사각형 이미지 한 장을 만든다.",
-    `글 제목: ${o.title.slice(0, 80)}`,
-    o.keyword ? `글의 검색어: ${o.keyword.slice(0, 60)}` : "",
-    `장면: ${o.scene.slice(0, IMAGE_DESC_MAX)}`,
-    `그림 방식: ${style.prompt}`,
-    o.tone ? `색과 분위기: ${o.tone.slice(0, 80)}` : "",
-    "구도: 화면 전체가 이어진 한 장의 장면이다. 주제는 화면 가운데에서 조금 위쪽에 크게 두고, 아래쪽은 같은 장면의 바닥·땅·탁자·하늘처럼 단순한 부분이 자연스럽게 이어지게 한다. 화면을 나누거나 띠, 여백, 테두리를 따로 붙이지 않는다. 작은 썸네일로 줄여도 무엇인지 알아볼 수 있어야 한다.",
-    "글자가 보이는 것은 그리지 않는다: 글자, 숫자, 자막, 로고, 워터마크, 상표를 넣지 않고, 지도·간판·표지판·번호판·책 표지·포장지·화면처럼 글자가 적히는 물건은 빼거나 글자가 없는 면만 보이게 한다. 앱이나 웹사이트의 실제 화면을 흉내 내지 않는다. 실존 인물의 얼굴을 그리지 않는다.",
+    "Square cover (thumbnail) background for a Korean blog post. A headline will be added over the lower part later, so the picture itself must contain no writing.",
+    COVER_STYLES[key].prompt,
+    `Blog post: ${[o.keyword, o.title].filter(Boolean).join(" / ").slice(0, 140)}`,
+    `Scene (written in Korean; follow it): ${o.scene.slice(0, IMAGE_DESC_MAX)}`,
+    "Build it as one continuous scene with depth: (1) BACKGROUND - the place where this topic happens, (2) FOREGROUND - the real object that stands for the topic, large and sharp, (3) optional SIDE - a person or silhouette doing the thing. It must not look like a generic desk-and-laptop picture that could fit any post.",
+    o.tone ? `Color and mood: ${o.tone.slice(0, 80)}` : "",
+    "Keep every main subject within the upper half of the frame. The lower 45 percent continues the same scene (floor, table, ground) and fades naturally into darker shadow, suitable for headline text; no hard horizontal seam, band, border or split. Recognizable even as a small thumbnail.",
+    key === "photo" ? PLACE : "Setting: South Korea unless the scene says another country.",
+    AVOID,
   ].filter(Boolean).join("\n"));
 }
 

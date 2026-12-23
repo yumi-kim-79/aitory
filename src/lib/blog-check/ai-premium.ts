@@ -70,22 +70,42 @@ const SYSTEM = "너는 네이버 블로그에서 오래 읽히는 글을 쓰는 
 /** 고급 글의 틀: 일반 초안의 틀에 깊이를 더하는 항목과 표지 구역을 붙인다. */
 const premiumFormat = (kind: string | undefined, last: string) => `${format(kind).replace("- (무엇을 왜 바꿨는지 한 줄씩, 최대 8줄)", last)}
 ===표지===
-(이 글의 표지 배경으로 쓸 장면을 한 문장으로. 주제가 한눈에 보이는 사물이나 상황을 적는다. 글자·로고·실제 화면·실존 인물은 넣지 않고, 지도·간판·번호판·책 표지처럼 글자가 적히는 물건도 넣지 않는다)
+장면: (표지 배경으로 쓸 사진 한 장을 한 문장으로. 뒤에는 이 주제가 벌어지는 장소, 앞에는 주제를 상징하는 실제 물건을 크게, 필요하면 옆에 그 일을 하는 사람의 옆모습이나 손. 본문에 나온 물건과 장소에서 고르고, 어느 글에나 쓸 수 있는 책상·노트북 장면은 쓰지 않는다. 글자·로고·실제 화면·실존 인물, 그리고 지도·간판·번호판·책 표지처럼 글자가 적히는 물건은 넣지 않는다)
+문구: (표지에 크게 얹을 세 줄을 " / "로 나눠 쓴다. 한 줄에 10자 안팎. 첫 줄에 검색어의 핵심 낱말, 질문형이나 대조형으로 궁금하게. 숫자는 본문에 있는 것만. 느낌표와 과장 표현은 쓰지 않는다. 예: 에어프라이어 통삼겹 / 35분에 꺼내면 안 됩니다 / 속 확인하는 법 3가지)
+강조: (위 세 줄 가운데 강조색 띠를 칠 한 줄의 번호. 1, 2, 3 중 하나)
+라벨: (왼쪽 위 작은 배지에 넣을 2~5자. 예: 레시피, 육아 꿀팁, 살까 말까, 여행 코스)
+색: (글의 분위기에 맞는 강조색 하나. 연두=해결·성장, 노랑=생활 꿀팁, 주황=가격·비용·음식, 빨강=주의·경고, 하늘=새 소식·기술, 핑크=유행·뷰티·육아, 민트=야외·여행·제도, 보라=심층·취미)
 
 고급 글에서 더 지킬 것:
-- 첫 문단 두세 문장 안에 검색한 사람이 가장 궁금해하는 답을 먼저 준다.
+- 글은 답을 주는 첫 문단으로 시작한다. 첫 문단 두세 문장 안에 검색한 사람이 가장 궁금해하는 답을 먼저 주고, 그다음에 목차, 그 뒤에 "3줄 요약" 소제목 순서로 둔다("3줄 요약"을 글 맨 앞에 두지 않는다).
+- 첫 문단 바로 다음, 첫 소제목 앞에 "목차" 한 줄과 번호 목록을 둔다. 항목은 본문 소제목과 글자까지 같게 쓰고("3줄 요약", "자주 묻는 질문", "정리하면"은 목차에 넣지 않는다), 이 목록에는 "## "를 붙이지 않는다.
+- 소제목은 이 검색어로 찾아온 사람이 이어서 검색할 만한 말로 쓴다. 절반 이상은 질문형("얼마나 걸리나요?", "어떻게 확인하나요?")으로 하고, 소제목 바로 아래 첫 문장이 그 답이다.
+- 다른 글에 흔히 빠져 있는 답 하나(실패했을 때의 대처, 조건이 다를 때 달라지는 점, 흔한 오해)를 한 소제목의 중심으로 다룬다.
 - 소제목마다 "무엇을, 왜, 어떻게, 주의할 점"이 드러나게 쓰고, 같은 말을 되풀이해 분량을 채우지 않는다.
 - 견줄 것이 둘 이상이면 표로 정리한다. 고르는 기준이 있으면 "이런 분께는 이것"처럼 상황별로 나눠 준다.
 - "정리하면" 앞에 "자주 묻는 질문" 소제목을 두고, 이 검색어로 실제로 궁금해할 질문 3~4개에 두세 문장씩 답한다.
 - 문장은 짧게 쓰고, 한 문단은 두세 문장을 넘기지 않는다. 뻔한 서론("안녕하세요, 오늘은 ~에 대해 알아보겠습니다")은 쓰지 않는다.
-- 글쓴이의 메모에 있는 경험은 해당하는 소제목에 자연스럽게 녹이고, 한곳에 몰아 쓰지 않는다.`;
+- 글쓴이의 메모에 있는 경험은 해당하는 소제목에 자연스럽게 녹이고, 한곳에 몰아 쓰지 않는다.
+- 【경험: …】, 【AI 이미지: …】, 【캡처: …】 표시는 표의 칸 안에 넣지 않고 혼자 한 줄로 쓴다. 표에 넣을 값을 모르면 그 줄을 표에서 빼고 표 아래에 【경험: …】으로 묻는다.`;
 
-export interface PremiumResult extends WriteResult { cover: string }
-const coverOf = (raw: string) => (raw.split("===표지===")[1] || "").trim().split("\n")[0].replace(/^[(（]|[)）]$/g, "").trim().slice(0, 300);
+/** 표지에 얹을 글자 제안. 화면에서 모두 고칠 수 있다. */
+export interface CoverText { lines: string[]; band: number; label: string; color: string }
+export interface PremiumResult extends WriteResult { cover: string; coverText: CoverText }
+const COLORS = ["연두", "노랑", "주황", "빨강", "하늘", "핑크", "민트", "보라"];
+function coverOf(raw: string, title: string): { cover: string; coverText: CoverText } {
+  const block = raw.split("===표지===")[1] || "";
+  const pick = (name: string) => (block.match(new RegExp(`(?:^|\\n)\\s*${name}\\s*[:：]\\s*([^\\n]+)`))?.[1] || "").replace(/^[(（]|[)）]$/g, "").trim();
+  const lines = pick("문구").split("/").map((l) => l.trim().slice(0, 16)).filter(Boolean).slice(0, 3);
+  const band = Number(pick("강조").match(/[123]/)?.[0] || 2);
+  const color = COLORS.find((c) => pick("색").includes(c)) || "노랑";
+  // 장면 줄에 이름표가 없으면(예전 형식) 구역의 첫 줄을 장면으로 본다
+  const scene = pick("장면") || block.trim().split("\n")[0].replace(/^[(（]|[)）]$/g, "").trim();
+  return { cover: scene.slice(0, 300), coverText: { lines: lines.length ? lines : [title.slice(0, 16)], band: Math.min(band, Math.max(1, lines.length)), label: pick("라벨").slice(0, 8), color } };
+}
 function done(raw: string, base: { keyword?: string; kind?: string }, fail: string): PremiumResult {
   const p = parse(raw.split("===표지===")[0]);
   if (!p) throw new Error(fail);
-  return { ...finish(p, base), cover: coverOf(raw) };
+  return { ...finish(p, base), ...coverOf(raw, p.title) };
 }
 
 /** 검색어와 글쓴이가 고른 메모로 고급 글을 쓴다. */

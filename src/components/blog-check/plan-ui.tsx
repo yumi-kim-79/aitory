@@ -55,7 +55,7 @@ function AiSlot({ n, slot, title, placeholder }: { n: number; slot: ImageSlot; t
   const make = async () => {
     setBusy(true); setError("");
     try {
-      const r = await api("/api/blog-check/image", { body: { desc, title } });
+      const r = await api("/api/blog-check/image", { body: { desc, title, context: slot.context } });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || "이미지를 만들지 못했습니다.");
       setSrc(`data:${j.image.mime};base64,${j.image.data}`);
@@ -140,6 +140,10 @@ function ImageSlots({ slots, title }: { slots: ImageSlot[]; title: string }) {
 export function WriteResultView({ r, kind }: { r: WriteResult; kind: "rewrite" | "compose" }) {
   const [copied, setCopied] = useState(false);
   const full = `${r.title}\n\n${r.body}\n`;
+  const [copiedPlain, setCopiedPlain] = useState(false);
+  // 블로그 편집기에 그대로 붙여도 기호가 남지 않게 소제목의 ##, 굵게 표시 **, 표의 구분 줄을 뺀다
+  const plain = full.replace(/^#{1,6}\s+/gm, "").replace(/\*\*([^*\n]+)\*\*/g, "$1").replace(/^\|?\s*:?-{3,}[-:|\s]*$\n?/gm, "");
+  const copyPlain = async () => { try { await navigator.clipboard.writeText(plain); setCopiedPlain(true); setTimeout(() => setCopiedPlain(false), 1500); } catch { /* 복사 권한이 없으면 내려받기를 쓴다 */ } };
   const copy = async () => { try { await navigator.clipboard.writeText(full); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* 복사 권한이 없으면 내려받기를 쓴다 */ } };
   return (
     <div className="mt-4">
@@ -155,6 +159,7 @@ export function WriteResultView({ r, kind }: { r: WriteResult; kind: "rewrite" |
       <textarea readOnly rows={18} className="mt-1 w-full rounded-xl border border-[rgba(138,153,173,0.24)] bg-[#0f1620] px-3.5 py-2.5 text-sm leading-relaxed text-[#eef4fb]" value={r.body} aria-label={kind === "rewrite" ? "수정 완성본 본문" : "초안 본문"} />
       <div className="mt-3 flex flex-wrap gap-2">
         <button type="button" className={btnGhostCls} onClick={copy}>{copied ? "복사했습니다" : "제목과 본문 복사"}</button>
+        <button type="button" className={btnGhostCls} onClick={copyPlain} title="소제목 앞의 ##, 굵게 표시 ** 를 빼고 복사합니다">{copiedPlain ? "복사했습니다" : "블로그 붙여넣기용 복사"}</button>
         <button type="button" className={btnGhostCls} onClick={() => download(`${r.title.replace(/[\\/:*?"<>|]/g, " ").slice(0, 40)}.txt`, full)}>텍스트 파일로 내려받기</button>
       </div>
       <ImageSlots slots={r.slots || []} title={r.title} />

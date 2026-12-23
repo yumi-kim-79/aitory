@@ -16,14 +16,14 @@ export async function POST(request: Request) {
   if (auth instanceof Response) return auth;
   const lack = requirePlan(auth, "pro", "AI 이미지 만들기");
   if (lack) return lack;
-  const b = (await request.json()) as { desc?: string; title?: string; keyword?: string };
+  const b = (await request.json()) as { desc?: string; title?: string; keyword?: string; context?: string };
   const desc = (b.desc || "").trim().slice(0, IMAGE_DESC_MAX);
   if (desc.length < 5) return Response.json({ error: "어떤 장면인지 5자 이상 적어 주세요." }, { status: 400 });
   if (!imageReady()) return Response.json({ error: "이미지 생성이 아직 준비되지 않았습니다. 관리자가 이미지 생성 키를 넣어야 합니다.", code: "not-ready" }, { status: 503 });
   const over = await takeQuota(auth, "image");
   if (over) return over;
   try {
-    const img = await makeImage({ desc, title: (b.title || "").trim(), keyword: (b.keyword || "").trim() });
+    const img = await makeImage({ desc, title: (b.title || "").trim(), keyword: (b.keyword || "").trim(), context: (b.context || "").trim().slice(0, 360) });
     return Response.json({ image: img });
   } catch (e) {
     await giveBackQuota(auth, "image");
