@@ -20,6 +20,7 @@
     { "path": "/api/cron/blog-check", "schedule": "30 14 * * *" },
     { "path": "/api/cron/blog-check-mates", "schedule": "10 15 * * *" },
     { "path": "/api/cron/blog-check-users", "schedule": "10 0 * * *" },
-    { "path": "/api/cron/blog-check-daily", "schedule": "10 15 * * *" }
+    { "path": "/api/cron/blog-check-daily", "schedule": "10 15 * * *" },
+    { "path": "/api/cron/blog-check-billing", "schedule": "20 0 * * *" }
   ]
 }
