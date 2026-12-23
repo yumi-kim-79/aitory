@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { btnCls, btnGhostCls, C, Card, Empty, inputCls, QuotaLeft, useApi } from "@/components/blog-check/ui";
 import { errBox, noteBox, useMySource } from "@/components/blog-check/my-blog";
 import { BcLink } from "@/components/blog-check/site";
+import { rememberRecKeywords } from "@/components/blog-check/quick";
 import type { RecKeyword, Recommendation, SourceInfo } from "@/lib/blog-check/recommend";
 
 export interface RecAction { label: string; run: (keyword: string) => void }
@@ -61,6 +62,8 @@ export default function MyRecommend({ actions = [], keywordLink = true }: { acti
     try {
       const j = (await call({ source, seeds: seeds.split(/[,\n]/).map((s) => s.trim()).filter(Boolean) })) as Result;
       setRes(j); setInfo(j.source); setNotes(j.notes || []);
+      // 다른 화면에서 눌러서 고를 수 있게 추천 검색어를 남겨 둔다
+      rememberRecKeywords(j.keywords.map((k) => k.keyword));
       // 연관 검색어가 없어 자동으로 바뀐 낱말을 볼 수 있게, 실제로 쓴 낱말로 칸을 바꿔 보여 준다
       if (j.seeds?.length) setSeeds(j.seeds.join(", "));
       setTab("keywords");

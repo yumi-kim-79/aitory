@@ -7,6 +7,7 @@ import { errBox, noteBox } from "@/components/blog-check/my-blog";
 import type { RivalResult, TitleResult } from "@/lib/blog-check/write-prep";
 import MyRecommend from "@/components/blog-check/Recommend";
 import Premium from "@/components/blog-check/Premium";
+import { KeywordChips, PostChips } from "@/components/blog-check/quick";
 import { ImageMaker, PlanTag, UpgradeHint, usePlan, WriteResultView } from "@/components/blog-check/plan-ui";
 import type { WriteResult } from "@/lib/blog-check/ai-write";
 
@@ -44,6 +45,7 @@ function Titles({ keyword }: { keyword: string }) {
             <input id={`title-kw-${i}`} className={inputCls} value={r.keyword} onChange={(e) => set(i, "keyword", e.target.value)} placeholder="노리는 검색어(선택)" aria-label={`제목 후보 ${i + 1}의 검색어`} />
           </div>
         ))}
+        <KeywordChips label="검색어는 눌러서 넣기" onPick={(k) => setRows((rs) => rs.map((r) => ({ ...r, keyword: k })))} />
         <button id="title-run" className={btnCls} disabled={busy || filled.length < 2}>{busy ? "비교 중" : "제목 비교하기"}</button>
       </form>
       {error && <p className={errBox}>{error}</p>}
@@ -79,10 +81,10 @@ function Rivals() {
   const [res, setRes] = useState<RivalResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const run = async () => {
+  const run = async (kw: string = keyword) => {
     setBusy(true); setError("");
     try {
-      const r = await api("/api/blog-check/rivals", { body: { keyword, ...(mode === "url" ? { url } : { title, body, photos }) } });
+      const r = await api("/api/blog-check/rivals", { body: { keyword: kw, ...(mode === "url" ? { url } : { title, body, photos }) } });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || "비교하지 못했습니다.");
       setRes(j);
@@ -95,8 +97,9 @@ function Rivals() {
       <p className="text-[13px] leading-relaxed text-[#c8d3e0]">같은 검색어의 상위 블로그 글 5편과 내 초안의 글자 수, 사진 수, 소제목 수를 나란히 보여 드립니다. 내 글을 비워 두면 상위 글만 봅니다.</p>
       <form className="mt-3 space-y-2" onSubmit={(e) => { e.preventDefault(); run(); }}>
         <input id="rival-kw" className={inputCls} value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder="노리는 검색어" aria-label="노리는 검색어" />
+        <KeywordChips label="눌러서 상위 글 바로 보기" disabled={busy} onPick={(k) => { setKeyword(k); run(k); }} />
         <div className="flex gap-2">{tab("paste", "초안 붙여넣기")}{tab("url", "올린 글 주소")}</div>
-        {mode === "url" ? <input id="rival-url" className={inputCls} value={url} onChange={(e) => setUrl(e.target.value)} placeholder="내 글 주소 (https://blog.naver.com/아이디/글번호)" aria-label="내 글 주소" /> : (
+        {mode === "url" ? <><input id="rival-url" className={inputCls} value={url} onChange={(e) => setUrl(e.target.value)} placeholder="내 글 주소 (https://blog.naver.com/아이디/글번호)" aria-label="내 글 주소" /><PostChips onPick={(p) => setUrl(p.url)} /></> : (
           <>
             <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_160px]">
               <input id="rival-title" className={inputCls} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="초안 제목(선택)" aria-label="초안 제목" />
@@ -163,6 +166,7 @@ function Compose({ keyword }: { keyword: string }) {
             <input id="compose-kw" className={inputCls} value={kw} onChange={(e) => setKw(e.target.value)} placeholder="쓸 글의 검색어 예: 아이폰 배터리 교체 비용" aria-label="쓸 글의 검색어" />
             <KindSelect id="compose-kind" className="md:!w-44" value={kind} onChange={setKind} />
           </div>
+          <KeywordChips label="검색어는 눌러서 넣기" onPick={setKw} />
           <textarea id="compose-memo" rows={6} className={inputCls} value={memo} onChange={(e) => setMemo(e.target.value)} placeholder={"(선택) 직접 해 본 일과 알고 있는 사실을 적으면 더 좋은 글이 됩니다. 문장이 아니어도 됩니다.\n예: 12월 10일 공식 서비스센터 방문, 예약은 앱에서, 대기 40분, 비용 14만 9천 원, 교체 뒤 최대 용량 100%"} aria-label="내 경험 메모 (선택)" />
           <button id="compose-run" className={btnCls} disabled={busy || !kw.trim()}>{busy ? "쓰는 중 (30초~1분)" : memo.trim() ? "초안 쓰기" : "검색어만으로 초안 쓰기"}</button>
           <span className="ml-3 text-xs text-[#56657a]">{memo.trim() ? "메모에 적은 경험만 내 경험으로 씁니다." : "메모 없이 쓰면 경험이 들어갈 자리를 질문으로 남겨 드립니다. 발행 전에 채워 주세요."} 초안은 서버에 저장하지 않습니다.</span>

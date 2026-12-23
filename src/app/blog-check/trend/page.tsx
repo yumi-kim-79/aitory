@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { BcLink as Link } from "@/components/blog-check/site";
 import { btnCls, Card, Empty, inputCls, useApi, PageHead } from "@/components/blog-check/ui";
+import { KeywordChips } from "@/components/blog-check/quick";
 
 interface Kw { title: string; traffic: string }
 interface Series { title: string; data: { period: string; ratio: number }[] }
@@ -77,6 +78,7 @@ export default function TrendPage() {
             <input id="trend-kw" className={inputCls} value={text} onChange={(e) => setText(e.target.value)} placeholder="검색어를 쉼표로 구분해 최대 5개 (예: 아이폰 용량 정리, 구글 스토리지 부족)" aria-label="비교할 검색어" />
             <button className={btnCls} disabled={busy || !text.trim()}>{busy ? "조회 중" : "추이 보기"}</button>
           </form>
+          <KeywordChips className="mt-2.5" label="눌러서 추이 보기" disabled={busy} max={6} onPick={(k) => { const cur = text.split(/[\n,]/).map((x) => x.trim()).filter(Boolean); const next = (cur.includes(k) ? cur : [...cur, k]).slice(-5).join(", "); setText(next); run(next); }} />
           {error && <p className="mt-3 rounded-xl bg-[rgba(251,113,133,0.12)] px-4 py-3 text-sm text-[#fb7185]">{error}</p>}
           <div className="mt-4">{series.length ? <TrendChart series={series} /> : <Empty>검색어를 넣으면 날짜별 검색 추이가 꺾은선으로 나옵니다.</Empty>}</div>
         </Card>

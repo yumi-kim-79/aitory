@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { btnCls, Card, Empty, inputCls, useApi, C, PageHead, panelCls, QuotaLeft } from "@/components/blog-check/ui";
 import type { KeywordDetail, KeywordGap } from "@/lib/blog-check/naver";
 import MyRecommend from "@/components/blog-check/Recommend";
+import { KeywordChips, PasteButton } from "@/components/blog-check/quick";
 
 type Row = KeywordGap | { keyword: string; error: string };
 const verdictColor = (v: string) => (v.startsWith("1순위") ? C.good : v.startsWith("경쟁") ? C.bad : v.startsWith("빈틈") ? C.cyan : C.dim);
@@ -101,19 +102,23 @@ export default function KeywordPage() {
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get("q");
-    if (q) setText(q);
+    // 다른 화면에서 검색어를 들고 넘어오면 다시 누르지 않아도 바로 분석한다
+    if (q) { setText(q); run(q); }
     api("/api/blog-check/keyword").then((r) => r.json()).then((j) => { setReady({ search: !!j.searchReady, ad: !!j.adReady }); setHistory(j.history || []); }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api]);
 
-  const run = async () => {
+  const add = (k: string) => setText((t) => (t.split("\n").map((x) => x.trim()).includes(k) ? t : [...t.split("\n").map((x) => x.trim()).filter(Boolean), k].slice(-10).join("\n")));
+  const run = async (src: string = text) => {
+    if (!src.trim()) return;
     setBusy(true); setError("");
     try {
-      const r = await api("/api/blog-check/keyword", { body: { keywords: text.split("\n") } });
+      const r = await api("/api/blog-check/keyword", { body: { keywords: src.split("\n") } });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || "조회에 실패했습니다.");
       setRows(j.results);
       // 한 개만 넣었으면 자세히 보기까지 바로 연다
-      const one = text.split("\n").map((x) => x.trim()).filter(Boolean);
+      const one = src.split("\n").map((x) => x.trim()).filter(Boolean);
       if (one.length === 1) pick(one[0]);
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   };
@@ -127,11 +132,15 @@ export default function KeywordPage() {
         <textarea id="kw-list" rows={4} className={inputCls} value={text} onChange={(e) => setText(e.target.value)} placeholder={"검색어를 한 줄에 하나씩 (최대 10개)"} aria-label="검색어 목록" />
         <button className={`${btnCls} self-start`} disabled={busy || !text.trim()}>{busy ? "조회 중" : "분석하기"}</button>
       </form>
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 px-1">
+        <PasteButton label="복사한 검색어 붙여넣기" onPaste={(t) => setText(t.split(/[\n,]/).map((x) => x.trim()).filter(Boolean).slice(0, 10).join("\n"))} />
+        <KeywordChips label="추천·최근 검색어" onPick={add} />
+      </div>
       <p className="mt-2 px-1 text-xs text-[#8a99ad]"><QuotaLeft kind="keyword" /></p>
       {error && <p className="mt-3 rounded-xl bg-[rgba(251,113,133,0.12)] px-4 py-3 text-sm text-[#fb7185]">{error}</p>}
       <div className="mt-6 space-y-5">
         <MyRecommend keywordLink={false} actions={[
-          { label: "분석 칸에 넣기", run: (k) => { setText((t) => (t.split("\n").map((x) => x.trim()).includes(k) ? t : [...t.split("\n").map((x) => x.trim()).filter(Boolean), k].slice(-10).join("\n"))); document.getElementById("kw-list")?.scrollIntoView({ behavior: "smooth", block: "center" }); } },
+          { label: "분석 칸에 넣기", run: (k) => { add(k); document.getElementById("kw-list")?.scrollIntoView({ behavior: "smooth", block: "center" }); } },
           { label: "자세히 보기", run: pick },
         ]} />
         {dBusy && <p className="text-sm text-[#8a99ad]">{dBusy} 자세히 보는 중…</p>}

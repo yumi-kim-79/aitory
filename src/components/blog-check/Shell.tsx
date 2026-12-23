@@ -148,6 +148,13 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               </BcLink>
             );
           })}
+          {plan && plan.source === "open" && (
+            <BcLink id="plan-bar-open" href="/blog-check/plan" title="카드 결제는 준비 중입니다. 지금은 모든 기능을 무료로 쓸 수 있습니다."
+              className="my-2 ml-auto flex flex-none items-center gap-1.5 self-center rounded-full border border-[rgba(52,211,153,0.4)] px-3 py-1.5 text-xs font-semibold text-[#34d399] transition-colors hover:border-[#34d399]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#34d399]" aria-hidden />
+              지금은 모두 무료
+            </BcLink>
+          )}
           {plan && plan.source !== "open" && (
             <BcLink id="plan-bar" href="/blog-check/plan" title={planNote}
               className="my-2 ml-auto flex flex-none items-center gap-1.5 self-center rounded-full border border-[rgba(138,153,173,0.24)] px-3 py-1.5 text-xs font-semibold text-[#c8d3e0] transition-colors hover:border-[#22d3ee] hover:text-[#22d3ee]">
