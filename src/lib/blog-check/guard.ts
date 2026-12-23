@@ -3,6 +3,7 @@ import { getUserDoc } from "@/lib/auth";
 import { adminDb } from "@/lib/firebase-admin";
 import { FieldValue } from "firebase-admin/firestore";
 import { resolvePlan } from "./plan";
+import { betaUntilOf } from "./beta";
 import { limitOf, lowestPlanFor, Plan, planAtLeast, PLANS, PlanState, QUOTA, QUOTA_KINDS, QuotaKind, unitOf, hasBiggerLimit } from "./plans";
 
 /**
@@ -34,6 +35,15 @@ export async function isBeta(email: string): Promise<boolean> {
   if (process.env.BLOGCHECK_OPEN === "1") return true;
   if (!email) return false;
   try { return (await adminDb.collection("blogcheck_beta").doc(betaId(email)).get()).exists; } catch { return false; }
+}
+
+/** 베타 명단에 있는 사람이면 이용권이 끝나는 날을 돌려준다. 명단에 없으면 null. */
+export async function betaInfo(email: string): Promise<{ until: string } | null> {
+  if (!email) return null;
+  try {
+    const d = await adminDb.collection("blogcheck_beta").doc(betaId(email)).get();
+    return d.exists ? { until: betaUntilOf(d.data() as { until?: string; addedAt?: string }) } : null;
+  } catch { return null; }
 }
 
 /** 블로그 진단 API의 첫 줄에서 부른다. 관리자와 베타 사용자만 통과한다. */

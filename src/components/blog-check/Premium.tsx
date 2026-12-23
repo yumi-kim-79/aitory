@@ -230,7 +230,7 @@ export default function Premium({ keyword }: { keyword: string }) {
   return (
     <Card title={<>고급 글 만들기 <PlanTag need="ultra" /></>}>
       <p className="text-[13px] leading-relaxed text-[#c8d3e0]">검색어를 넣으면 그 검색어에 맞는 경험 메모 예시를 보여 드립니다. 내 경험과 가까운 것을 골라 내 이야기로 고치면, 더 좋은 AI가 자주 묻는 질문과 비교 정리까지 담은 긴 글을 씁니다. 글은 {PREMIUM_REVISES}번까지 고쳐 달라고 할 수 있고, 주제에 맞는 표지도 함께 만듭니다.</p>
-      {!plan.can("ultra") ? <div className="mt-3"><UpgradeHint need="ultra" what="고급 글 만들기" /></div> : (
+      {!plan.can("ultra") && !plan.has("premium") ? <div className="mt-3"><UpgradeHint need="ultra" what="고급 글 만들기" /></div> : (
         <>
           <p className="mt-2 px-1 text-xs text-[#8a99ad]"><QuotaLeft kind="premium" /></p>
           <form className="mt-2 grid gap-2 md:grid-cols-[minmax(0,1fr)_auto_auto]" onSubmit={(e) => { e.preventDefault(); getMemos(); }}>

@@ -7,6 +7,9 @@ import { AccessContext, AccessInfo, Bar, btnCls, btnGhostCls, Gauge, Skeleton, u
 import { BcLink, useBcPathname } from "@/components/blog-check/site";
 import { planLabel } from "@/lib/blog-check/plans";
 import { bizLines, LEGAL_DOCS } from "@/lib/blog-check/legal-docs";
+import { BetaNotice, useBetaStatus } from "@/components/blog-check/BetaNotice";
+import Feedback from "@/components/blog-check/Feedback";
+import { BETA_CAP, LAUNCH_DAY, mdLabel } from "@/lib/blog-check/beta";
 
 interface Item { href: string; label: string }
 // 메뉴는 하는 일에 따라 다섯 묶음으로 나눈다. 위 줄에서 묶음을, 아래 줄에서 그 안의 화면을 고른다.
@@ -37,6 +40,7 @@ const INTRO = [
 function Intro() {
   return (
     <div id="bc-intro" className="mx-auto max-w-5xl py-10 sm:py-14">
+      <BetaNotice className="mb-10" />
       <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,380px)]">
         <div className="pf-rise">
           <p className="text-sm font-semibold text-[#22d3ee]">네이버 블로그 진단</p>
@@ -53,9 +57,9 @@ function Intro() {
           <figcaption className="flex items-center justify-between text-sm font-bold text-[#c8d3e0]">글 진단 결과<span className="rounded-md bg-[rgba(138,153,173,0.14)] px-2 py-0.5 text-[11px] font-medium text-[#8a99ad]">예시</span></figcaption>
           <div className="mx-auto mt-2 max-w-[240px]"><Gauge value={92} grade="A" /></div>
           <div className="mt-2">
-            <Bar label="독자와 목적" got={18} max={20} />
-            <Bar label="직접 해 본 경험" got={19} max={25} />
-            <Bar label="제목" got={9} max={15} />
+            <Bar label="경험" got={27} max={30} />
+            <Bar label="전문성" got={23} max={25} />
+            <Bar label="제목" got={8} max={10} />
           </div>
           <p className="mt-3 rounded-xl bg-[#0f1620] px-3.5 py-2.5 text-[13px] leading-relaxed text-[#c8d3e0]"><b className="text-[#fbbf24]">먼저 고칠 곳</b> · 제목에 검색어를 앞쪽에 두고 28자 안으로 줄여 보세요.</p>
         </figure>
@@ -99,7 +103,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!uid) return;
     let alive = true;
-    api("/api/blog-check/me").then((r) => r.json()).then((j) => { if (alive) setAcc({ access: !!j.access, admin: !!j.admin, limits: j.limits ?? null, used: j.used ?? null, plan: j.plan ?? null }); }).catch(() => { if (alive) setAcc({ access: false, admin: false }); });
+    api("/api/blog-check/me").then((r) => r.json()).then((j) => { if (alive) setAcc({ access: !!j.access, admin: !!j.admin, limits: j.limits ?? null, used: j.used ?? null, plan: j.plan ?? null, beta: j.beta ?? null }); }).catch(() => { if (alive) setAcc({ access: false, admin: false }); });
     return () => { alive = false; };
   }, [uid, api]);
   // 다음에 왔을 때 첫 화면을 고르는 데 쓴다(layout.tsx 의 HINT)
@@ -112,7 +116,10 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   // 가이드 글, 요금제 안내, 약관 문서는 로그인 없이 누구나 읽는다
   const open = ["guide", "plan", ...LEGAL_DOCS.map((d) => d.slug)].some((p) => pathname === `/blog-check/${p}` || pathname.startsWith(`/blog-check/${p}/`));
   const plan = acc?.access && !acc.admin ? acc.plan : null;
-  const groups = acc?.admin ? GROUPS.map((g) => (g.label === "안내" ? { ...g, items: [...g.items, { href: "/blog-check/beta", label: "베타 사용자" }] } : g)) : GROUPS;
+  const groups = acc?.admin ? GROUPS.map((g) => (g.label === "안내" ? { ...g, items: [...g.items, { href: "/blog-check/beta", label: "베타 사용자" }, { href: "/blog-check/feedback", label: "의견 모음" }] } : g)) : GROUPS;
+  // 베타 테스터 모집 상태(남은 자리·마감). 아직 쓸 수 없는 계정의 안내 화면에 쓴다.
+  const beta = useBetaStatus();
+  const betaClosed = !!beta && (beta.phase === "full" || beta.phase === "ended");
   const cur = groups.find((g) => g.items.some((m) => isOn(pathname, m.href)));
   const planNote = !plan ? undefined
     : plan.source === "trial" ? `${plan.trialEnd}까지 모든 유료 기능을 쓸 수 있습니다. 끝나면 결제 없이 무료 요금제로 바뀝니다.`
@@ -129,9 +136,13 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   else if (!acc) body = <Waiting />;
   else if (!acc.access) body = (
     <div className="mx-auto max-w-lg py-20 text-center">
-      <p className="text-lg font-bold text-[#eef4fb]">지금은 베타 사용자만 쓸 수 있습니다</p>
-      <p className="mt-3 text-sm leading-relaxed text-[#8a99ad]">카카오톡 채널로 베타 사용을 신청해 주세요. 신청할 때 <b className="text-[#eef4fb]">{user.email}</b> 이메일을 알려 주시면 이 계정으로 바로 쓸 수 있게 열어 드립니다.</p>
-      {kakao && <a href={kakao} target="_blank" rel="noopener noreferrer" className="mt-6 inline-flex min-h-[44px] items-center rounded-xl bg-[#fee500] px-6 text-[15px] font-bold text-[#191600]">카카오톡 채널로 신청하기</a>}
+      <p className="text-lg font-bold text-[#eef4fb]">{betaClosed ? "베타 테스터 모집이 마감되었습니다" : "지금은 베타 테스터만 쓸 수 있습니다"}</p>
+      {betaClosed ? (
+        <p className="mt-3 text-sm leading-relaxed text-[#8a99ad]">{beta?.phase === "full" ? `선착순 ${BETA_CAP}명이 모두 찼습니다.` : "신청 기간이 끝났습니다."} {mdLabel(LAUNCH_DAY)} 정식 오픈부터 가입한 누구나 쓸 수 있습니다. 이미 신청하셨다면 <b className="text-[#eef4fb]">{user.email}</b> 이메일을 카카오톡 채널로 알려 주세요.</p>
+      ) : (
+        <p className="mt-3 text-sm leading-relaxed text-[#8a99ad]">카카오톡 채널로 베타 테스터를 신청해 주세요. 블로그 주소와 함께 <b className="text-[#eef4fb]">{user.email}</b> 이메일을 알려 주시면 이 계정으로 바로 쓸 수 있게 열어 드립니다.{beta && beta.phase !== "before" && <> 선착순 {BETA_CAP}명 가운데 <b className="text-[#fbbf24]">남은 자리 {beta.left}명</b>입니다.</>}</p>
+      )}
+      {kakao && <a href={kakao} target="_blank" rel="noopener noreferrer" className="mt-6 inline-flex min-h-[44px] items-center rounded-xl bg-[#fee500] px-6 text-[15px] font-bold text-[#191600]">{betaClosed ? "카카오톡 채널로 문의하기" : "카카오톡 채널로 신청하기"}</a>}
     </div>
   );
 
@@ -152,7 +163,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             <BcLink id="plan-bar-open" href="/blog-check/plan" title="카드 결제는 준비 중입니다. 지금은 모든 기능을 무료로 쓸 수 있습니다."
               className="my-2 ml-auto flex flex-none items-center gap-1.5 self-center rounded-full border border-[rgba(52,211,153,0.4)] px-3 py-1.5 text-xs font-semibold text-[#34d399] transition-colors hover:border-[#34d399]">
               <span className="h-1.5 w-1.5 rounded-full bg-[#34d399]" aria-hidden />
-              지금은 모두 무료
+              {acc?.beta ? "베타 테스터 · 지금은 모두 무료" : "지금은 모두 무료"}
             </BcLink>
           )}
           {plan && plan.source !== "open" && (
@@ -187,6 +198,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         </div>
       )}
       <AccessContext.Provider value={acc || { access: false, admin: false }}>{body}</AccessContext.Provider>
+      {user && acc?.access && <Feedback />}
       <footer id="pf-footer" className="mt-16 border-t border-[rgba(138,153,173,0.14)] pt-6 text-xs leading-relaxed text-[#8a99ad]">
         <nav aria-label="약관과 안내" className="flex flex-wrap gap-x-5 gap-y-1.5">
           {LEGAL_DOCS.map((d) => <BcLink key={d.slug} href={`/blog-check/${d.slug}`} className={`hover:text-[#eef4fb] ${d.slug === "privacy" ? "font-bold text-[#c8d3e0]" : ""}`}>{d.title}</BcLink>)}

@@ -39,7 +39,8 @@ const giveBackTicket = async (id: string, kind: Kind, n: number) => { try { awai
 export async function POST(request: Request) {
   const auth = await requireAccess(request);
   if (auth instanceof Response) return auth;
-  const lack = requirePlan(auth, "ultra", "고급 글 만들기");
+  // 울트라 요금제이거나, 따로 건수를 받은 사람(공개 기간, 베타 테스터)만 쓴다
+  const lack = limitOf(auth.plan, "premium") > 0 ? null : requirePlan(auth, "ultra", "고급 글 만들기");
   if (lack) return lack;
   const b = (await request.json()) as { step?: string; keyword?: string; kind?: string; memo?: string; ticket?: string; title?: string; body?: string; request?: string; scene?: string; style?: string; tone?: string };
   const keyword = (b.keyword || "").trim().slice(0, 60);

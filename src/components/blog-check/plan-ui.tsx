@@ -15,7 +15,9 @@ export function usePlan() {
   const openAll = acc.admin || !p || p.source === "open";
   const can = (need: Plan) => openAll || planAtLeast(p!.plan, need);
   const left = (kind: QuotaKind): number | null => (acc.admin || !acc.limits ? null : Math.max(0, (acc.limits[kind] ?? 0) - (acc.used?.[kind] ?? 0)));
-  return { state: p, openAll, can, left, paidMode: !!p?.paidMode };
+  /** 요금제와 상관없이 이 기능의 건수를 받았는지(예: 베타 테스터의 고급 글 만들기) */
+  const has = (kind: QuotaKind) => openAll || (acc.limits?.[kind] ?? 0) > 0;
+  return { state: p, openAll, can, has, left, paidMode: !!p?.paidMode };
 }
 
 /** 기능 옆에 붙이는 요금제 표시. 예: <PlanTag need="plus" /> */

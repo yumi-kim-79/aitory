@@ -9,7 +9,7 @@ export const scoreColor = (v: number) => (v >= 90 ? C.good : v >= 70 ? C.cyan : 
 
 /** 관리자 토큰을 붙여 blog-check API를 부른다. */
 /** 지금 로그인한 사람의 블로그 진단 권한. 레이아웃이 채워 준다. */
-export interface AccessInfo { access: boolean; admin: boolean; limits?: Record<string, number> | null; used?: Record<string, number> | null; plan?: PlanState | null }
+export interface AccessInfo { access: boolean; admin: boolean; limits?: Record<string, number> | null; used?: Record<string, number> | null; plan?: PlanState | null; /** 베타 테스터면 이용권이 끝나는 날 */ beta?: { until: string } | null }
 export const AccessContext = createContext<AccessInfo>({ access: false, admin: false });
 export const useAccess = () => useContext(AccessContext);
 
