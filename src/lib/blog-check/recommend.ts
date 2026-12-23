@@ -332,8 +332,10 @@ export async function recommend(seedsIn: string[], src: Pick<Source, "titles" | 
   const keywords = cands.map((k): RecKeyword => {
     const m = match.get(k.keyword) ?? null, g = growth.get(k.keyword) ?? null, v = k.total;
     const demand = v >= 5000 ? 35 : v >= 1000 ? 30 : v >= 300 ? 22 : v >= 100 ? 14 : 6;
-    const rivals = m == null ? 18 : m <= 3 ? 40 : m <= 6 ? 28 : m <= 10 ? 15 : 5;
-    const flow = g == null ? 12 : g >= 10 ? 25 : g > -10 ? 15 : 5;
+    const rivals = m == null ? null : m <= 3 ? 40 : m <= 6 ? 28 : m <= 10 ? 15 : 5;
+    const flow = g == null ? null : g >= 10 ? 25 : g > -10 ? 15 : 5;
+    // 경쟁 글 수나 검색 흐름을 읽지 못했으면 그 항목은 빼고, 읽은 항목만으로 100점에 맞춘다
+    const base = Math.round(((demand + (rivals ?? 0) + (flow ?? 0)) / (35 + (rivals == null ? 0 : 40) + (flow == null ? 0 : 25))) * 100);
     const why = [
       `월 ${num(v)}회 검색`,
       m == null ? "" : `최근 30일 같은 제목 글 ${m}편`,
@@ -342,7 +344,7 @@ export async function recommend(seedsIn: string[], src: Pick<Source, "titles" | 
     // 검색어에서 주제 낱말을 뺀 나머지 낱말이 내 글 제목의 낱말과 정확히 같으면 내 블로그와 가까운 검색어로 보고 8점을 더한다(부분 문자열은 치지 않는다)
     const name = shown.get(k.keyword) || k.keyword, key = norm(k.seed);
     const close = name.split(/\s+/).flatMap((w) => norm(w).split(key)).some((w) => w.length >= 2 && !/^\d+$/.test(w) && !STOP.has(w) && mineWords.has(w));
-    return { keyword: name, seed: k.seed, volume: v, match30d: m, growth: g, score: Math.min(100, demand + rivals + flow + (close ? 8 : 0)), level: levelOf(m), why: close ? `${why} · 내 글에서 다룬 낱말과 겹쳐요` : why };
+    return { keyword: name, seed: k.seed, volume: v, match30d: m, growth: g, score: Math.min(100, base + (close ? 8 : 0)), level: levelOf(m), why: close ? `${why} · 내 글에서 다룬 낱말과 겹쳐요` : why };
   }).sort((a, b) => b.score - a.score || b.volume - a.volume);
 
   // 글 주제: 점수 높은 검색어부터, 검색어의 성격(방법·비교·가격 …)에 맞는 글 형태를 붙인다

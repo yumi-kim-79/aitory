@@ -70,7 +70,7 @@ export function gradeOf(total: number): string {
 export const BLOG_A = {
   label: "최적화 지수",
   axes: [
-    { key: "expertise", label: "전문성", max: 25 },
+    { key: "expertise", label: "운영 이력", max: 25 },
     { key: "trust", label: "신뢰성", max: 25 },
     { key: "reach", label: "반응·확산도", max: 35 },
     { key: "fresh", label: "최신성", max: 15 },
@@ -99,6 +99,8 @@ export const BLOG_B = {
   infoScale: 0.8, // 우리 정보성 점수가 실측 두 곳에서 12~23점 높게 나와 낮춰 맞춘다
 };
 export const OVERALL_WEIGHT = { a: 0.7, b: 0.3 };
+/** 최근 글 30편의 평균을 낼 때 글마다 주는 비중(최신순 0번부터). 예전 글보다 요즘 글이 지금 실력을 더 잘 보여 준다. */
+export const recencyWeight = (i: number) => (i < 10 ? 3 : i < 20 ? 2 : 1);
 
 // 블로그 단위 지수의 등급. 글 한 편 채점(90점 발행 기준)과는 눈금이 다르다.
 export const BLOG_GRADES: [number, string][] = [[85, "A+"], [80, "A"], [75, "A-"], [70, "B+"], [65, "B"], [60, "B-"], [50, "C+"], [40, "C"], [0, "D"]];

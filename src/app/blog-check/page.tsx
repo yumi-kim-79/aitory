@@ -411,7 +411,7 @@ export default function BlogAnalysisPage() {
                   {data.scoredAvg.axes && <div className="mx-auto w-full max-w-[320px]"><Radar labels={data.scoredAvg.axes.map((a) => a.label)} sets={[{ v: data.scoredAvg.axes.map((a) => a.ratio), color: C.cyan }]} /></div>}
                 </div>
               ) : <Empty>아직 채점한 글이 없습니다. 분석하기를 누르면 최근 글의 본문을 읽어 채점합니다.</Empty>}
-              {data.scoredAvg && <p className="mt-2 text-xs text-[#8a99ad]">※ 최근 글 {data.scoredAvg.count}편의 평균입니다. {data.scoredAvg.ai > 0 ? `${data.scoredAvg.ai}편은 AI 정밀 채점, 나머지는 본문을 읽어 규칙만으로 낸 추정 점수입니다.` : "모두 본문을 읽어 규칙만으로 낸 추정 점수라, 문장을 읽고 채점하는 AI 정밀 채점보다 높게 나올 수 있습니다. 글마다 \"진단\"을 누르면 AI 정밀 채점을 받을 수 있습니다."}</p>}
+              {data.scoredAvg && <p className="mt-2 text-xs text-[#8a99ad]">※ 최근 글 {data.scoredAvg.count}편의 평균입니다. 요즘 글을 더 크게 반영합니다(최신 10편 3배, 그다음 10편 2배). {data.scoredAvg.ai > 0 ? `${data.scoredAvg.ai}편은 AI 정밀 채점, 나머지는 본문을 읽어 규칙만으로 낸 추정 점수입니다.` : "모두 본문을 읽어 규칙만으로 낸 추정 점수라, 문장을 읽고 채점하는 AI 정밀 채점보다 높게 나올 수 있습니다. 글마다 \"진단\"을 누르면 AI 정밀 채점을 받을 수 있습니다."}</p>}
               <div className="mt-4 flex flex-wrap items-center gap-3">
                 <button type="button" id="expo-check" onClick={checkExposure} disabled={expoBusy} className={btnGhostCls}>{expoBusy ? "확인하는 중" : "글 누락 확인 (최근 8편)"}</button>
                 {expoMsg && <span id="expo-msg" className="text-xs text-[#8a99ad]">{expoMsg}</span>}

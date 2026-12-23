@@ -13,7 +13,8 @@ const r1 = (n: number) => Math.round(n * 10) / 10;
 /** 잃은 점수가 큰 순서로 고칠 점을 돌려준다. title은 제목 원문. */
 export function buildFixes(rule: RuleResult, title: string): PostFix[] {
   const S = rule.scores, M = rule.metrics;
-  const core = rule.sections.filter((s) => !s.meta && s.chars > 40);
+  const core = rule.scored ?? rule.sections.filter((s) => !s.meta && s.chars > 40);
+  const unit = rule.noHeads ? "본문을 나눈 부분" : "소제목";
   const K = kindOf(rule.kind);
   const [tFull] = K.title, [pFull, pGood] = K.photos, [hMin, hMax] = K.heads;
   const out: PostFix[] = [];
@@ -24,13 +25,13 @@ export function buildFixes(rule: RuleResult, title: string): PostFix[] {
   };
 
   const noFp = core.filter((s) => s.fpN < K.fpMin).map((s) => s.head);
-  if (noFp.length) add("experience", "fpPerSec", "직접 해 본 문장", `소제목 ${core.length}곳 중 ${noFp.length}곳에 직접 해 본 문장이 부족해요(${names(noFp)} 등). ${K.fpAsk}`);
+  if (noFp.length) add("experience", "fpPerSec", "직접 해 본 문장", `${unit} ${core.length}곳 중 ${noFp.length}곳에 직접 해 본 문장이 부족해요(${names(noFp)} 등). ${K.fpAsk}`);
   else if (!core.length) add("experience", "fpPerSec", "직접 해 본 문장", "소제목으로 나뉜 본문이 없어 경험 문장을 확인하지 못했어요. 소제목을 몇 개 두고, 각 소제목 아래에 직접 겪은 문장을 넣어 보세요.");
   add("experience", "photos", "사진·캡처", `사진·캡처가 ${M.imgN}장이에요. 직접 찍은 사진이나 화면 캡처를 넣어 ${pGood}장 이상, 가능하면 ${pFull}장 이상으로 맞춰 보세요.`);
   if (M.leftMarks) add("experience", "drafts", "남은 표시", `발행한 글에 【】 같은 작업 표시가 ${M.leftMarks}곳 남아 있어요. 지우거나 실제 내용으로 바꿔 주세요.`);
 
   const noFact = core.filter((s) => s.facts < 1).map((s) => s.head);
-  if (noFact.length) add("expertise", "factsRule", "구체 정보", `소제목 ${noFact.length}곳에 ${K.facts} 같은 구체 정보가 없어요(${names(noFact)} 등). ${K.factsEx}처럼 확인할 수 있는 값을 넣어 보세요.`);
+  if (noFact.length) add("expertise", "factsRule", "구체 정보", `${unit} ${noFact.length}곳에 ${K.facts} 같은 구체 정보가 없어요(${names(noFact)} 등). ${K.factsEx}처럼 확인할 수 있는 값을 넣어 보세요.`);
 
   const sum: string[] = [];
   if (!M.hasSummary) sum.push("글 맨 앞에 3줄 요약");
@@ -41,7 +42,7 @@ export function buildFixes(rule: RuleResult, title: string): PostFix[] {
   if (M.heads < hMin || M.heads > hMax) st.push(`소제목이 ${M.heads}개예요. ${hMin}~${hMax}개가 읽기 좋아요`);
   if (st.length) add("readability", "structure", "문단·소제목", st.join(". ") + ".");
   const noOrd = core.filter((s) => s.ord < 2).map((s) => s.head);
-  if (noOrd.length) add("readability", "order", "순서 표현", `소제목 ${noOrd.length}곳에 순서를 알려 주는 말이 부족해요(${names(noOrd)} 등). "먼저", "그다음", "이어서", "마지막으로"를 넣어 따라 하기 쉽게 써 보세요.`);
+  if (noOrd.length) add("readability", "order", "순서 표현", `${unit} ${noOrd.length}곳에 순서를 알려 주는 말이 부족해요(${names(noOrd)} 등). "먼저", "그다음", "이어서", "마지막으로"를 넣어 따라 하기 쉽게 써 보세요.`);
 
   if (M.hype) add("accuracy", "hype", "과장 표현", `"무조건", "최고" 같은 과장 표현이 ${M.hype}곳 있어요. 근거가 되는 수치나 조건으로 바꿔 쓰면 믿음이 가요.`);
 

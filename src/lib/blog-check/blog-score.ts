@@ -114,7 +114,7 @@ export function diagnoseBlog(posts: RssPost[], manual: ManualStats, scored: Scor
   const views = visitors != null ? estimateTopViews(visitors * 7) : null;
   const stage = views != null ? viewStage(views) : 0;
   const aAxes: AxisScore[] = [
-    axis("expertise", "전문성", 25, [
+    axis("expertise", "운영 이력", 25, [
       { label: "운영 기간", value: years != null ? `${r1(years)}년` : "입력 필요", max: A.yearsMax, got: years != null ? A.yearsMax * clamp01(years / A.fullYears) : null, note: `${A.fullYears}년이면 만점` },
       { label: "총 게시물 수", value: manual.totalPosts != null ? `${manual.totalPosts.toLocaleString()}건` : "입력 필요", max: A.postsMax, got: manual.totalPosts != null ? A.postsMax * clamp01(manual.totalPosts / A.fullPosts) : null, note: `${A.fullPosts.toLocaleString()}건이면 만점` },
     ]),
@@ -144,7 +144,7 @@ export function diagnoseBlog(posts: RssPost[], manual: ManualStats, scored: Scor
   const bAxes: AxisScore[] = [
     axis("exp", "전문성·경험", 25, scored && scored.count
       ? [
-          { label: "경험(1인칭) 점수", value: `${Math.round(scored.experience * 100)}/100`, max: 8, got: 8 * scored.experience, note: `채점한 글 ${scored.count}편 평균` },
+          { label: "경험(1인칭) 점수", value: `${Math.round(scored.experience * 100)}/100`, max: 8, got: 8 * scored.experience, note: `채점한 글 ${scored.count}편 평균(최근 글일수록 크게 반영)` },
           { label: "정보성 점수", value: `${Math.round(scored.expertise * B.infoScale * 100)}/100`, max: 8, got: 8 * scored.expertise * B.infoScale },
           { label: "글당 사진 수", value: `${r1(scored.photos)}장`, max: 6, got: 6 * clamp01(scored.photos / B.fullPhotos), note: `${B.fullPhotos}장이면 만점` },
           { label: "동영상을 넣은 글", value: st ? `${Math.round(st.videoRate * 100)}%` : "확인 필요", max: 3, got: st ? 3 * clamp01(st.videoRate / 0.3) : null },
@@ -177,6 +177,8 @@ export function diagnoseBlog(posts: RssPost[], manual: ManualStats, scored: Scor
   bAxes.forEach((a) => a.subs.forEach((s) => { if (s.got != null) s.got = r1(s.got); }));
 
   const a = index(A.label, aAxes);
+  // 인기글 조회수는 공개되지 않아 방문자 수로 어림한 값이므로, 이 지수는 추정으로 표시한다
+  if (views != null) a.estimated = true;
   const b = index(B.label, bAxes);
   const score = r1(a.score * OVERALL_WEIGHT.a + b.score * OVERALL_WEIGHT.b);
   return {
