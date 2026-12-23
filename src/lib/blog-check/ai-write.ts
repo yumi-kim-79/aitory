@@ -24,7 +24,7 @@ ${K.order ? `- 따라 하는 순서는 "먼저", "그다음", "이어서", "마�
 - 소제목마다 ${K.facts} 같은 확인할 수 있는 정보를 넣되, 원문이나 메모에 없는 값은 지어내지 않는다.
 - "무조건", "최고", "완벽" 같은 과장 표현은 쓰지 않는다.
 - 이미지가 들어갈 자리는 두 가지로 나눠 표시한다. 소제목 하나에 하나를 넘기지 않고, 글 전체에 3~6곳 둔다.
-  · 【AI 이미지: 장면 설명】 분위기나 상황을 보여 주는 사진처럼 AI가 그려도 되는 자리. 장면을 한 문장으로 구체적으로 적는다(누가·무엇을·어디서). 글자, 로고, 실제 화면, 실제 제품의 정확한 모습이 필요한 장면은 여기에 쓰지 않는다.
+  · 【AI 이미지: 장면 설명】 분위기나 상황을 보여 주는 사진처럼 AI가 그려도 되는 자리. 그 소제목이 말하는 내용의 한 순간을 사진 한 장으로 찍는다고 생각하고 한 문장으로 구체적으로 적는다: 어디서(장소), 무엇이 놓여 있는지(본문에 나온 물건·재료·도구), 사람이 있다면 누가 무엇을 하는지. 어느 글에나 쓸 수 있는 장면(책상 위 노트북, 웃는 사람)은 쓰지 않는다. 글자, 로고, 실제 화면, 실제 제품의 정확한 모습이 필요한 장면도 여기에 쓰지 않는다.
   · 【캡처: 어떤 화면인지】 앱·웹·설정 화면, 결제 내역, 실제 제품·장소 사진처럼 글쓴이가 직접 캡처하거나 찍어야 하는 자리. 어떤 화면의 어느 부분인지 적는다. 순서를 따라 하는 글이면 단계마다 필요한 화면을 빠뜨리지 않는다.
 - 글 끝에 "정리하면"으로 시작하는 정리 단락을 둔다.
 경험에 대한 규칙(가장 중요):
@@ -49,12 +49,16 @@ export interface WriteResult {
   ruleTotal: number; ruleBefore?: number;
 }
 
-export interface ImageSlot { kind: "ai" | "capture"; text: string }
+export interface ImageSlot { kind: "ai" | "capture"; text: string; /** 이 자리가 들어 있는 소제목과 바로 앞 문단. 이미지를 글 내용에 맞추는 데 쓴다. */ context?: string }
 /** 본문에서 이미지 자리 표시를 순서대로 뽑는다. 예전 표시(【이미지: …】)는 직접 넣을 자리로 본다. */
 export function imageSlots(body: string): ImageSlot[] {
   const out: ImageSlot[] = [];
   for (const m of body.matchAll(/【\s*(AI\s*이미지|캡처|캡쳐|이미지|사진)\s*[:：]\s*([^】]+)】/g)) {
-    out.push({ kind: /^AI/i.test(m[1]) ? "ai" : "capture", text: m[2].trim().slice(0, 300) });
+    const kind = /^AI/i.test(m[1]) ? "ai" : "capture";
+    const before = body.slice(0, m.index).replace(/【[^】]*】/g, "");
+    const head = (before.match(/(?:^|\n)##\s*([^\n]+)(?![\s\S]*\n##\s)/)?.[1] || "").trim();
+    const near = before.slice(before.lastIndexOf("\n## ") + 1).replace(/^##[^\n]*\n/, "").replace(/[|*#>-]+/g, " ").replace(/\s+/g, " ").trim().slice(-260);
+    out.push({ kind, text: m[2].trim().slice(0, 300), ...(kind === "ai" ? { context: [head && `소제목: ${head}`, near].filter(Boolean).join(" / ").slice(0, 360) } : {}) });
   }
   return out;
 }

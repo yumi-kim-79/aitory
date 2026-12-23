@@ -6,14 +6,24 @@ import { btnCls, btnGhostCls, C, Card, inputCls, QuotaLeft, useApi, Working } fr
 import { errBox, noteBox } from "@/components/blog-check/my-blog";
 import { PlanTag, UpgradeHint, usePlan, WriteResultView } from "@/components/blog-check/plan-ui";
 import { PREMIUM_COVERS, PREMIUM_REVISES } from "@/lib/blog-check/plans";
-import type { MemoExample, PremiumResult } from "@/lib/blog-check/ai-premium";
+import type { CoverText, MemoExample, PremiumResult } from "@/lib/blog-check/ai-premium";
 
 type Left = { revise: number; cover: number };
 const chip = (on: boolean) => `rounded-lg px-3 py-1.5 text-xs font-semibold ${on ? "bg-[#fbbf24] text-[#1a1203]" : "border border-[rgba(138,153,173,0.28)] text-[#8a99ad] hover:text-[#eef4fb]"}`;
 const STYLES: [string, string][] = [["photo", "실사 사진"], ["illust", "일러스트"], ["three", "3D 그림"], ["minimal", "단순한 배경"]];
-const LAYOUTS: [Layout, string][] = [["bar", "아래 검정 띠"], ["center", "가운데 제목"], ["plain", "글자 없이"]];
-const ACCENTS = ["#22d3ee", "#fbbf24", "#34d399", "#fb7185", "#a78bfa", "#ffffff"];
-type Layout = "bar" | "center" | "plain";
+type Layout = "thumb" | "center" | "plain";
+const LAYOUTS: [Layout, string][] = [["thumb", "썸네일형"], ["center", "가운데 제목"], ["plain", "글자 없이"]];
+/** 강조색: 띠 색, 띠 위 글자색, 라벨 배지 색, 어울리는 글. 글의 분위기에 맞춰 AI가 하나를 고르고 화면에서 바꿀 수 있다. */
+const ACCENTS: Record<string, { acc: string; on: string; tag: string; fits: string }> = {
+  연두: { acc: "#9BFF2E", on: "#000000", tag: "#1E8C3A", fits: "해결·성장" },
+  노랑: { acc: "#FFD400", on: "#000000", tag: "#1E5BFF", fits: "생활 꿀팁" },
+  주황: { acc: "#FF8A00", on: "#000000", tag: "#111111", fits: "가격·음식" },
+  빨강: { acc: "#FF3B3B", on: "#ffffff", tag: "#D7263D", fits: "주의·경고" },
+  하늘: { acc: "#4FD1FF", on: "#000000", tag: "#0B4FA8", fits: "새 소식·기술" },
+  핑크: { acc: "#FF4FA3", on: "#ffffff", tag: "#B0005A", fits: "유행·뷰티·육아" },
+  민트: { acc: "#2EF2C2", on: "#000000", tag: "#0E7C66", fits: "야외·여행" },
+  보라: { acc: "#B983FF", on: "#ffffff", tag: "#5B2BB5", fits: "심층·취미" },
+};
 const FONT = `"Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif`;
 const SIZE = 1080;
 
@@ -33,71 +43,87 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): st
   if (line) lines.push(line);
   return lines;
 }
-/** 정해진 줄 수 안에 들어가는 가장 큰 글자 크기로 줄을 나눈다. */
-function fit(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, maxLines: number, from: number, to: number): { size: number; lines: string[] } {
-  for (let size = from; size >= to; size -= 4) {
-    ctx.font = `900 ${size}px ${FONT}`;
-    const lines = wrap(ctx, text, maxWidth);
-    if (lines.length <= maxLines) return { size, lines };
-  }
-  ctx.font = `900 ${to}px ${FONT}`;
-  return { size: to, lines: wrap(ctx, text, maxWidth).slice(0, maxLines) };
-}
+const spacing = (ctx: CanvasRenderingContext2D, px: number) => { try { (ctx as unknown as { letterSpacing: string }).letterSpacing = `${px}px`; } catch { /* 지원하지 않는 브라우저는 기본 자간 */ } };
 
-/** 표지 한 장을 그린다: 배경 그림 위에 제목과 작은 문구를 얹는다. 글자·색·배치를 바꾸는 데는 AI를 쓰지 않는다. */
-function drawCover(canvas: HTMLCanvasElement, img: HTMLImageElement | null, o: { title: string; sub: string; layout: Layout; accent: string }) {
+interface CoverOpts { lines: string[]; band: number; label: string; layout: Layout; color: string }
+/**
+ * 표지 한 장을 그린다. 글자·색·배치를 바꾸는 데는 AI를 쓰지 않는다.
+ * 썸네일형: 위쪽은 사진, 아래쪽은 검정으로 자연스럽게 가라앉히고 그 위에 큰 제목 세 줄. 한 줄은 강조색 띠, 왼쪽 위에 작은 라벨.
+ */
+function drawCover(canvas: HTMLCanvasElement, img: HTMLImageElement | null, o: CoverOpts) {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
+  const A = ACCENTS[o.color] || ACCENTS.노랑;
   canvas.width = SIZE; canvas.height = SIZE;
-  ctx.fillStyle = "#131b28"; ctx.fillRect(0, 0, SIZE, SIZE);
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, SIZE, SIZE);
   if (img) {
+    // 가로는 가운데, 세로는 위쪽에 맞춘다(주제가 위쪽 절반에 있다)
     const s = Math.max(SIZE / img.width, SIZE / img.height), w = img.width * s, h = img.height * s;
-    ctx.drawImage(img, (SIZE - w) / 2, (SIZE - h) / 2, w, h);
+    ctx.drawImage(img, (SIZE - w) / 2, 0, w, h);
   }
-  const title = o.title.trim(), sub = o.sub.trim(), pad = 72;
-  if (o.layout === "plain" || !title) return;
-  ctx.textBaseline = "top";
-  if (o.layout === "bar") {
-    const t = fit(ctx, title, SIZE - pad * 2, 3, 92, 56), lh = t.size * 1.22;
-    const barH = Math.round(t.lines.length * lh + (sub ? 64 : 0) + 96), top = SIZE - barH;
-    ctx.fillStyle = "rgba(8,11,16,0.94)"; ctx.fillRect(0, top, SIZE, barH);
-    ctx.fillStyle = o.accent; ctx.fillRect(0, top, SIZE, 14);
-    let y = top + 52;
-    if (sub) { ctx.font = `700 38px ${FONT}`; ctx.fillStyle = o.accent; ctx.fillText(sub.slice(0, 30), pad, y); y += 62; }
-    ctx.font = `900 ${t.size}px ${FONT}`; ctx.fillStyle = "#ffffff";
-    t.lines.forEach((l, i) => ctx.fillText(l, pad, y + i * lh));
+  const lines = o.lines.map((l) => l.trim()).filter(Boolean).slice(0, 3), pad = 52;
+  if (o.layout === "plain" || !lines.length) return;
+  ctx.textBaseline = "alphabetic";
+  if (o.layout === "thumb") {
+    const fadeTop = SIZE * 0.46, g = ctx.createLinearGradient(0, fadeTop, 0, SIZE);
+    g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(0.38, "rgba(0,0,0,0.85)"); g.addColorStop(0.7, "#000"); g.addColorStop(1, "#000");
+    ctx.fillStyle = g; ctx.fillRect(0, fadeTop, SIZE, SIZE - fadeTop);
+    // 가장 긴 줄이 폭 안에 들어가는 가장 큰 글자 크기(띠가 있는 줄은 띠 여백만큼 더 좁게 본다)
+    let size = 112;
+    for (; size > 60; size -= 4) {
+      ctx.font = `900 ${size}px ${FONT}`; spacing(ctx, -size * 0.045);
+      if (lines.every((l, i) => ctx.measureText(l).width <= SIZE - pad * 2 - (i + 1 === o.band ? 36 : 0))) break;
+    }
+    ctx.font = `900 ${size}px ${FONT}`; spacing(ctx, -size * 0.045);
+    const lh = size * 1.2;
+    let base = SIZE - 76 - (lines.length - 1) * lh;
+    lines.forEach((l, i) => {
+      const hit = i + 1 === o.band;
+      if (hit) { ctx.fillStyle = A.acc; ctx.fillRect(pad - 8, base - size * 0.9, ctx.measureText(l).width + 36, size * 1.14); }
+      ctx.fillStyle = hit ? A.on : "#fff";
+      ctx.fillText(l, pad + (hit ? 10 : 0), base);
+      base += lh;
+    });
+    const label = o.label.trim();
+    if (label) {
+      ctx.font = `900 40px ${FONT}`; spacing(ctx, -1);
+      const w = ctx.measureText(label).width + 44;
+      ctx.fillStyle = A.tag; ctx.beginPath(); ctx.roundRect(56, 52, w, 60, 4); ctx.fill();
+      ctx.fillStyle = "#fff"; ctx.fillText(label, 78, 96);
+    }
+    spacing(ctx, 0);
     return;
   }
   ctx.fillStyle = "rgba(8,11,16,0.55)"; ctx.fillRect(0, 0, SIZE, SIZE);
-  const t = fit(ctx, title, SIZE - pad * 2, 4, 104, 60), lh = t.size * 1.24, blockH = t.lines.length * lh + (sub ? 78 : 0);
-  let y = (SIZE - blockH) / 2;
-  ctx.textAlign = "center";
-  if (sub) { ctx.font = `700 40px ${FONT}`; ctx.fillStyle = o.accent; ctx.fillText(sub.slice(0, 30), SIZE / 2, y); y += 78; }
-  ctx.font = `900 ${t.size}px ${FONT}`; ctx.fillStyle = "#ffffff";
-  ctx.shadowColor = "rgba(0,0,0,0.5)"; ctx.shadowBlur = 18;
-  t.lines.forEach((l, i) => ctx.fillText(l, SIZE / 2, y + i * lh));
-  ctx.shadowBlur = 0; ctx.textAlign = "left";
-  ctx.fillStyle = o.accent; ctx.fillRect(SIZE / 2 - 60, y + t.lines.length * lh + 18, 120, 10);
+  const size = 96;
+  ctx.font = `900 ${size}px ${FONT}`; spacing(ctx, -3);
+  const all = lines.flatMap((l) => wrap(ctx, l, SIZE - 144)).slice(0, 4), lh = size * 1.24;
+  let y = (SIZE - all.length * lh) / 2 + size * 0.85;
+  ctx.textAlign = "center"; ctx.fillStyle = "#fff"; ctx.shadowColor = "rgba(0,0,0,0.5)"; ctx.shadowBlur = 18;
+  all.forEach((l) => { ctx.fillText(l, SIZE / 2, y); y += lh; });
+  ctx.shadowBlur = 0; ctx.textAlign = "left"; spacing(ctx, 0);
+  ctx.fillStyle = A.acc; ctx.fillRect(SIZE / 2 - 60, y - size * 0.6, 120, 10);
 }
 
-function Cover({ ticket, keyword, title, scene: firstScene, left, onLeft }: { ticket: string; keyword: string; title: string; scene: string; left: number; onLeft: (l: Left) => void }) {
+function Cover({ ticket, keyword, title, scene: firstScene, text: first, left, onLeft }: { ticket: string; keyword: string; title: string; scene: string; text: CoverText; left: number; onLeft: (l: Left) => void }) {
   const api = useApi();
   const ref = useRef<HTMLCanvasElement>(null);
   const [scene, setScene] = useState(firstScene);
   const [style, setStyle] = useState("photo");
   const [tone, setTone] = useState("");
   const [img, setImg] = useState<HTMLImageElement | null>(null);
-  const [text, setText] = useState(title);
-  const [sub, setSub] = useState(keyword);
-  const [layout, setLayout] = useState<Layout>("bar");
-  const [accent, setAccent] = useState(ACCENTS[0]);
+  const [text, setText] = useState(first.lines.join("\n"));
+  const [band, setBand] = useState(first.band);
+  const [label, setLabel] = useState(first.label);
+  const [color, setColor] = useState(first.color in ACCENTS ? first.color : "노랑");
+  const [layout, setLayout] = useState<Layout>("thumb");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  useEffect(() => { if (ref.current && img) drawCover(ref.current, img, { title: text, sub, layout, accent }); }, [img, text, sub, layout, accent]);
+  useEffect(() => { if (ref.current && img) drawCover(ref.current, img, { lines: text.split("\n"), band, label, layout, color }); }, [img, text, band, label, layout, color]);
   const make = async () => {
     setBusy(true); setError("");
     try {
-      const r = await api("/api/blog-check/premium", { body: { step: "cover", ticket, keyword, title: text || title, scene, style, tone } });
+      const r = await api("/api/blog-check/premium", { body: { step: "cover", ticket, keyword, title, scene, style, tone } });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || "표지를 만들지 못했습니다.");
       onLeft(j.left);
@@ -117,26 +143,31 @@ function Cover({ ticket, keyword, title, scene: firstScene, left, onLeft }: { ti
   return (
     <div id="premium-cover" className="mt-5 rounded-xl bg-[#0f1620] p-4">
       <p className="text-sm font-bold text-[#eef4fb]">주제에 맞는 표지 만들기 <span className="ml-2 text-xs font-normal text-[#8a99ad]">배경 만들기 남은 횟수 <b className="text-[#eef4fb]">{left}</b> / {PREMIUM_COVERS}</span></p>
-      <p className="mt-1 text-xs leading-relaxed text-[#8a99ad]">배경 그림은 AI가 글 주제에 맞춰 그리고, 제목 글자는 그 위에 또렷하게 얹습니다. 배경은 처음 1장과 다시 만들기 {PREMIUM_COVERS - 1}번까지, 제목·문구·색·배치는 횟수와 상관없이 바꿀 수 있습니다. 1080×1080 정사각형으로 내려받습니다.</p>
+      <p className="mt-1 text-xs leading-relaxed text-[#8a99ad]">배경 사진은 AI가 이 글의 장소와 물건으로 찍은 듯이 만들고, 큰 제목 세 줄은 그 위에 또렷하게 얹습니다. 배경은 처음 1장과 다시 만들기 {PREMIUM_COVERS - 1}번까지, 문구·강조 줄·라벨·색·배치는 횟수와 상관없이 바꿀 수 있습니다. 1080×1080 정사각형으로 내려받습니다.</p>
       <div className="mt-3 space-y-2">
-        <input id="cover-scene" className={inputCls + " !text-[13px]"} value={scene} maxLength={300} onChange={(e) => setScene(e.target.value)} placeholder="표지에 넣을 장면 예: 책상 위에 놓인 노트북과 커피잔, 창가의 아침 햇살" aria-label="표지 장면 설명" />
+        <textarea id="cover-scene" rows={2} className={inputCls + " !text-[13px]"} value={scene} maxLength={300} onChange={(e) => setScene(e.target.value)} placeholder="표지에 넣을 장면: 뒤에는 장소, 앞에는 주제를 나타내는 물건. 예: 주방 조리대 위 나무 도마에 놓인 노릇한 통삼겹, 뒤로 흐릿한 에어프라이어" aria-label="표지 장면 설명" />
         <div className="flex flex-wrap items-center gap-2">
-          {STYLES.map(([k, label]) => <button key={k} type="button" aria-pressed={style === k} className={chip(style === k)} onClick={() => setStyle(k)}>{label}</button>)}
-          <input id="cover-tone" className={inputCls + " !w-56 !py-1.5 !text-[13px]"} value={tone} maxLength={80} onChange={(e) => setTone(e.target.value)} placeholder="색·분위기(선택) 예: 따뜻한 베이지" aria-label="표지 색과 분위기" />
+          {STYLES.map(([k, name]) => <button key={k} type="button" aria-pressed={style === k} className={chip(style === k)} onClick={() => setStyle(k)}>{name}</button>)}
+          <input id="cover-tone" className={inputCls + " !w-56 !py-1.5 !text-[13px]"} value={tone} maxLength={80} onChange={(e) => setTone(e.target.value)} placeholder="색·분위기(선택) 예: 따뜻한 저녁 조명" aria-label="표지 색과 분위기" />
         </div>
-        <button id="cover-run" type="button" className={btnGhostCls} disabled={busy || left <= 0 || scene.trim().length < 5} onClick={make}>{busy ? "그리는 중 (10~30초)" : img ? "배경 다시 만들기" : "표지 배경 만들기"}</button>
+        <button id="cover-run" type="button" className={btnGhostCls} disabled={busy || left <= 0 || scene.trim().length < 5} onClick={make}>{busy ? "만드는 중 (10~30초)" : img ? "배경 다시 만들기" : "표지 배경 만들기"}</button>
       </div>
       {error && <p className="mt-2 text-[13px] text-[#fb7185]">{error}</p>}
       {img && (
-        <div className="mt-4 grid gap-4 md:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
+        <div className="mt-4 grid gap-4 md:grid-cols-[minmax(0,380px)_minmax(0,1fr)]">
           <canvas ref={ref} className="aspect-square w-full rounded-xl" aria-label="표지 미리보기" />
-          <div className="space-y-2">
-            <input id="cover-title" className={inputCls} value={text} maxLength={60} onChange={(e) => setText(e.target.value)} placeholder="표지 제목" aria-label="표지 제목" />
-            <input id="cover-sub" className={inputCls + " !text-[13px]"} value={sub} maxLength={30} onChange={(e) => setSub(e.target.value)} placeholder="제목 위 작은 문구(선택)" aria-label="제목 위 작은 문구" />
-            <div className="flex flex-wrap gap-2">{LAYOUTS.map(([k, label]) => <button key={k} type="button" aria-pressed={layout === k} className={chip(layout === k)} onClick={() => setLayout(k)}>{label}</button>)}</div>
-            <div className="flex items-center gap-2" role="group" aria-label="강조색">
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap gap-2">{LAYOUTS.map(([k, name]) => <button key={k} type="button" aria-pressed={layout === k} className={chip(layout === k)} onClick={() => setLayout(k)}>{name}</button>)}</div>
+            <textarea id="cover-text" rows={3} className={inputCls} value={text} onChange={(e) => setText(e.target.value.split("\n").slice(0, 3).join("\n"))} placeholder={"표지 문구 (한 줄에 10자 안팎, 세 줄까지)"} aria-label="표지 문구 세 줄" />
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[#8a99ad]">
+              <span>강조 띠</span>
+              {[1, 2, 3, 0].map((n) => <button key={n} type="button" aria-pressed={band === n} className={chip(band === n)} onClick={() => setBand(n)}>{n ? `${n}번째 줄` : "없음"}</button>)}
+            </div>
+            <input id="cover-label" className={inputCls + " !w-48 !py-1.5 !text-[13px]"} value={label} maxLength={8} onChange={(e) => setLabel(e.target.value)} placeholder="라벨(선택) 예: 레시피" aria-label="왼쪽 위 라벨" />
+            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="강조색">
               <span className="text-xs text-[#8a99ad]">강조색</span>
-              {ACCENTS.map((c) => <button key={c} type="button" aria-label={`강조색 ${c}`} aria-pressed={accent === c} onClick={() => setAccent(c)} className="h-7 w-7 rounded-full" style={{ background: c, outline: accent === c ? "2px solid #eef4fb" : "none", outlineOffset: 2 }} />)}
+              {Object.entries(ACCENTS).map(([name, a]) => <button key={name} type="button" title={`${name} · ${a.fits}`} aria-label={`강조색 ${name} (${a.fits})`} aria-pressed={color === name} onClick={() => setColor(name)} className="h-7 w-7 rounded-full" style={{ background: a.acc, outline: color === name ? "2px solid #eef4fb" : "none", outlineOffset: 2 }} />)}
+              <span className="text-xs text-[#56657a]">{color} · {ACCENTS[color]?.fits}</span>
             </div>
             <button id="cover-save" type="button" className={btnCls} onClick={save}>표지 내려받기</button>
             <p className="text-xs leading-relaxed text-[#56657a]">표지는 서버에 저장하지 않으니 바로 내려받으세요. 배경은 AI로 만든 이미지입니다.</p>
@@ -240,7 +271,7 @@ export default function Premium({ keyword }: { keyword: string }) {
             <button id="premium-revise-run" type="button" className={btnGhostCls + " mt-2"} disabled={!!busy || left.revise <= 0 || ask.trim().length < 5} onClick={revise}>{busy === "revise" ? "고치는 중 (1~3분)" : left.revise > 0 ? "이대로 고쳐 쓰기" : "고칠 수 있는 횟수를 다 썼습니다"}</button>
             <p className="mt-2 text-xs text-[#56657a]">요청하지 않은 부분은 그대로 두고 글 전체를 다시 씁니다. 고쳐 쓰기를 먼저 끝낸 뒤 복사해서 직접 다듬어 주세요.</p>
           </div>
-          <Cover key={ticket} ticket={ticket} keyword={kw} title={res.title} scene={res.cover} left={left.cover} onLeft={setLeft} />
+          <Cover key={ticket} ticket={ticket} keyword={kw} title={res.title} scene={res.cover} text={res.coverText} left={left.cover} onLeft={setLeft} />
         </div>
       )}
     </Card>
