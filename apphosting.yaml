@@ -23,3 +23,11 @@ env:
     value: 제 2026-인천서구-2186 호
   - variable: NEXT_PUBLIC_BIZ_ADDRESS
     value: 인천광역시 검단구 완정로34번길 20, 114동 1502호(마전동, 동아아파트)
+
+  # 카드 정기결제(포트원). 아래 두 값은 공개돼도 되는 값이라 여기에 적는다. 주석(#)을 지우고 포트원 관리자 콘솔의 값으로 바꾼다.
+  # 시험 채널의 키를 넣으면 시험 결제, 실제 채널의 키로 바꾸면 실제 결제가 된다. 두 값이 없으면 결제 화면이 나오지 않는다.
+  # 비밀값 PORTONE_API_SECRET 은 여기에 적지 않고 Firebase 콘솔 > App Hosting > 백엔드 > 설정 > 환경 에 넣는다.
+  # - variable: NEXT_PUBLIC_PORTONE_STORE_ID
+  #   value: store-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
+  # - variable: NEXT_PUBLIC_PORTONE_CHANNEL_KEY
+  #   value: channel-key-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx

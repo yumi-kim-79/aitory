@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useAuth } from "@/contexts/AuthContext";
 import { C, Card, useAccess, PageHead } from "@/components/blog-check/ui";
+import { BillingPanel, PlanButton, useBilling } from "@/components/blog-check/Billing";
 import { FEATURE_GROUPS, Plan, PLAN_ORDER, planLabel, PLANS, PREMIUM_COVERS, PREMIUM_REVISES, QUOTA, QUOTA_KINDS, TRIAL_DAYS } from "@/lib/blog-check/plans";
 
 const COLOR: Record<Plan, string> = { free: C.dim, plus: C.cyan, pro: "#c4b5fd", ultra: "#fbbf24" };
@@ -24,6 +25,10 @@ export default function PlanPage() {
   const kakao = process.env.NEXT_PUBLIC_BLOGCHECK_KAKAO_URL || "https://pf.kakao.com/_SqLmX/chat";
   const open = !st || st.source === "open" || !st.paidMode;
   const mine: Plan | null = st && st.paidMode && st.source !== "admin" ? st.plan : null;
+  // 카드 정기결제(포트원 열쇠가 있을 때만). 유료 결제를 열기 전에는 관리자에게만 보여서 시험 결제를 해 볼 수 있다.
+  const bill = useBilling(!!acc.access);
+  const paidPlan: Plan | null = st?.source === "paid" ? st.plan : null;
+  const payOn = bill.ready && !!st && (st.paidMode || acc.admin);
 
   return (
     <div>
@@ -53,6 +58,8 @@ export default function PlanPage() {
         </div>
       )}
 
+      {payOn && <BillingPanel bill={bill} mine={paidPlan} until={st?.source === "paid" ? st.until : undefined} onChanged={() => window.location.reload()} />}
+
       <div className="mt-8 grid items-stretch gap-4 md:grid-cols-2 xl:grid-cols-4">
         {PLAN_ORDER.map((p) => (
           <section key={p} id={`plan-${p}`} className={`relative flex flex-col rounded-2xl border bg-[#131b28] p-5 sm:p-6 ${p === PICK ? "xl:-my-2 xl:py-8 shadow-lg" : ""}`} style={{ borderColor: mine === p || (!mine && p === PICK) ? COLOR[p] : "rgba(138,153,173,0.18)" }}>
@@ -69,6 +76,8 @@ export default function PlanPage() {
             <div className="mt-5">
               {p === "free" ? (
                 user ? <p className="text-xs text-[#56657a]">가입하면 바로 쓸 수 있습니다.</p> : <Link href="/auth/signin" className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl border border-[rgba(138,153,173,0.28)] px-5 text-[15px] font-bold text-[#eef4fb] hover:border-[#22d3ee]">무료로 시작하기</Link>
+              ) : payOn ? (
+                <PlanButton plan={p} mine={paidPlan} bill={bill} color={COLOR[p]} />
               ) : open ? (
                 <p className="rounded-xl bg-[#0f1620] px-3.5 py-2.5 text-xs leading-relaxed text-[#8a99ad]">{p === "ultra" ? "체험 기간에는 프로 한도까지 쓸 수 있습니다. 고급 글 만들기와 울트라 한도는 신청한 뒤 적용됩니다(공개 기간에는 고급 글을 월 1건 써 볼 수 있습니다)." : user ? "공개 기간에는 이 요금제의 기능을 모두 무료로 쓸 수 있습니다." : `가입하면 ${TRIAL_DAYS}일 동안 이 요금제의 기능을 모두 써 볼 수 있습니다. 카드는 필요 없습니다.`}</p>
               ) : mine === p && st?.source === "paid" ? (
@@ -86,7 +95,7 @@ export default function PlanPage() {
           <li>가입할 때 요금제를 고르지 않습니다. 카드 등록도 없습니다.</li>
           <li>가입한 날부터 {TRIAL_DAYS}일 동안 프로의 모든 기능을 써 봅니다.</li>
           <li>{TRIAL_DAYS}일이 지나면 결제 없이 무료 요금제로 바뀝니다. 자동으로 결제되는 일은 없습니다.</li>
-          <li>더 쓰고 싶을 때만 플러스, 프로, 울트라 가운데 골라 신청합니다. 매달 직접 결제하는 방식이라 원하지 않는 달은 넘어가면 됩니다.</li>
+          <li>{bill.ready ? "더 쓰고 싶을 때만 플러스, 프로, 울트라 가운데 골라 카드를 등록합니다. 매달 같은 날 자동으로 결제되고, 이 화면에서 언제든지 해지할 수 있습니다. 해지해도 결제한 기간 끝까지 씁니다." : "더 쓰고 싶을 때만 플러스, 프로, 울트라 가운데 골라 신청합니다. 매달 직접 결제하는 방식이라 원하지 않는 달은 넘어가면 됩니다."}</li>
         </ol>
       </Card>
 
