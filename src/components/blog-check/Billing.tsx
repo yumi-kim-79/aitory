@@ -12,6 +12,7 @@ const STORE_ID = process.env.NEXT_PUBLIC_PORTONE_STORE_ID || "";
 const CHANNEL_KEY = process.env.NEXT_PUBLIC_PORTONE_CHANNEL_KEY || "";
 const SDK = "https://cdn.portone.io/v2/browser-sdk.js";
 const PENDING = "pf-billing-pending";
+const DONE = "pf-billing-done";
 
 interface Sub { plan: Plan; status: "active" | "canceled" | "failed"; card: string; nextPayAt: string; failCount: number; name: string; phone: string }
 interface Pay { date: string; plan: Plan; amount: number; status: "paid" | "failed"; kind: string }
@@ -78,7 +79,11 @@ export function BillingPanel({ bill, mine, until, onChanged }: { bill: Billing; 
       const r = await api("/api/blog-check/billing", { body });
       const j = await r.json();
       setMsg({ ok: r.ok, text: r.ok ? j.message || "처리했습니다." : j.error || "처리하지 못했습니다." });
-      if (r.ok) { bill.setPick(null); setAgree(false); setAskCancel(false); await bill.load(); onChanged(); }
+      if (r.ok) {
+        // 요금제 표시를 맞추려고 화면을 새로 불러오므로, 완료 문구를 잠깐 맡겨 두었다가 다시 보여 준다
+        try { sessionStorage.setItem(DONE, j.message || "처리했습니다."); } catch { /* 못 맡기면 문구 없이 넘어간다 */ }
+        bill.setPick(null); setAgree(false); setAskCancel(false); await bill.load(); onChanged();
+      }
     } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) }); } finally { setBusy(false); }
   }, [api, bill, onChanged]);
 
@@ -86,6 +91,9 @@ export function BillingPanel({ bill, mine, until, onChanged }: { bill: Billing; 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     const key = q.get("billingKey"), code = q.get("code");
+    let done = "";
+    try { done = sessionStorage.getItem(DONE) || ""; sessionStorage.removeItem(DONE); } catch { /* 없으면 넘어간다 */ }
+    if (done) setMsg({ ok: true, text: done });
     if (!key && !code) return;
     let saved: { plan?: Plan; name?: string; phone?: string } = {};
     try { saved = JSON.parse(sessionStorage.getItem(PENDING) || "{}"); sessionStorage.removeItem(PENDING); } catch { /* 없으면 넘어간다 */ }
