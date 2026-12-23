@@ -1,6 +1,6 @@
 import { verifyToken } from "@/lib/middleware";
 import { getUserDoc } from "@/lib/auth";
-import { isBeta, limitsOf, quotaUsed } from "@/lib/blog-check/guard";
+import { betaInfo, isBeta, limitsOf, quotaUsed } from "@/lib/blog-check/guard";
 import { resolvePlan } from "@/lib/blog-check/plan";
 import { QUOTA } from "@/lib/blog-check/plans";
 
@@ -13,10 +13,12 @@ export async function GET(request: Request) {
   const userDoc = await getUserDoc(decoded.userId);
   const admin = userDoc?.role === "admin";
   const email = (userDoc?.email || decoded.email || "").toLowerCase();
-  const access = admin || (await isBeta(email));
+  // 베타 테스터인지(혜택 안내에 쓴다). 전체 공개 설정이어도 명단에 있는 사람만 테스터다.
+  const beta = admin ? null : await betaInfo(email);
+  const access = admin || !!beta || (await isBeta(email));
   if (!access) return Response.json({ access: false, admin: false, reason: "no-beta", email });
   const plan = await resolvePlan(email, admin);
   const used = admin ? null : await quotaUsed({ userId: decoded.userId });
   const periods = Object.fromEntries(Object.entries(QUOTA).map(([k, v]) => [k, v.period]));
-  return Response.json({ access: true, admin, email, plan, limits: admin ? null : limitsOf(plan), used, periods });
+  return Response.json({ access: true, admin, email, plan, beta, limits: admin ? null : limitsOf(plan), used, periods });
 }

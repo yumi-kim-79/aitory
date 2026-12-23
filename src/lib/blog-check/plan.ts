@@ -3,6 +3,7 @@
 // 유료 결제는 환경변수 BLOGCHECK_PAID=1 로 연다. 그 전에는 모두에게 전 기능이 열려 있다.
 import { adminDb } from "@/lib/firebase-admin";
 import { Plan, PlanState, TRIAL_DAYS } from "./plans";
+import { BETA_PLAN, betaUntilOf } from "./beta";
 
 export const PLAN_COL = "blogcheck_plans";
 const DAY = 86400000;
@@ -24,15 +25,15 @@ export async function resolvePlan(email: string, admin: boolean, now = Date.now(
   try {
     const [p, b] = await Promise.all([adminDb.collection(PLAN_COL).doc(id).get(), adminDb.collection("blogcheck_beta").doc(id).get()]);
     doc = p.data() as PlanDoc | undefined;
-    betaUntil = String(b.data()?.until || "");
+    betaUntil = b.exists ? betaUntilOf(b.data() as { until?: string; addedAt?: string }) : "";
   } catch (e) {
     // 요금제를 읽지 못하면 막지 않고 무료로 둔다
     console.error("[blog-check] 요금제 확인 실패:", e instanceof Error ? e.message : e);
     return { plan: "free", source: "free", paidMode: true };
   }
   if (doc?.plan && doc.plan !== "free" && doc.until && doc.until >= today) return { plan: doc.plan, source: "paid", paidMode: true, until: doc.until };
-  // 베타 참여자에게 약속한 유료 기능 이용권(추가한 날부터 3개월)
-  if (betaUntil && betaUntil >= today) return { plan: "pro", source: "beta", paidMode: true, until: betaUntil };
+  // 베타 테스터에게 약속한 유료 기능 이용권(기간 규칙은 beta.ts)
+  if (betaUntil && betaUntil >= today) return { plan: BETA_PLAN, source: "beta", paidMode: true, until: betaUntil };
   let start = doc?.trialStart ? Date.parse(doc.trialStart) : NaN;
   if (!isFinite(start)) {
     // 유료 결제를 연 뒤 처음 들어온 날부터 체험을 센다(그 전에 가입한 사람도 같다)

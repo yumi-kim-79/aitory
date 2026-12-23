@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { C, Card, useAccess, PageHead } from "@/components/blog-check/ui";
 import { BillingPanel, PlanButton, useBilling } from "@/components/blog-check/Billing";
+import { BetaNotice, BetaPerk } from "@/components/blog-check/BetaNotice";
+import { LAUNCH_DAY, mdLabel } from "@/lib/blog-check/beta";
 import { FEATURE_GROUPS, Plan, PLAN_ORDER, planLabel, PLANS, PREMIUM_COVERS, PREMIUM_REVISES, QUOTA, QUOTA_KINDS, TRIAL_DAYS } from "@/lib/blog-check/plans";
 
 const COLOR: Record<Plan, string> = { free: C.dim, plus: C.cyan, pro: "#c4b5fd", ultra: "#fbbf24" };
@@ -42,10 +44,12 @@ export default function PlanPage() {
       {preLaunch && (
         <div id="plan-prelaunch" role="status" className="mt-5 rounded-2xl border border-[rgba(52,211,153,0.4)] bg-[rgba(52,211,153,0.08)] px-5 py-4">
           <p className="text-[15px] font-bold text-[#34d399]">지금은 모든 기능이 무료입니다</p>
-          <p className="mt-1.5 text-sm leading-relaxed text-[#c8d3e0]">카드 결제는 준비 중이라 아직 결제를 받지 않습니다. 결제가 열릴 때까지 아래 유료 기능도 그대로 무료로 쓸 수 있고, 카드 등록이나 신청은 필요 없습니다. 결제가 열리면 이 화면에서 먼저 알려 드리며, 동의 없이 결제되는 일은 없습니다.</p>
+          <p className="mt-1.5 text-sm leading-relaxed text-[#c8d3e0]">카드 결제는 준비 중이라 아직 결제를 받지 않습니다. {LAUNCH_DAY.slice(0, 4)}년 {mdLabel(LAUNCH_DAY)} 정식 오픈 때 결제가 열릴 예정입니다. 그때까지 아래 유료 기능도 그대로 무료로 쓸 수 있고, 카드 등록이나 신청은 필요 없습니다. 결제가 열리면 이 화면에서 먼저 알려 드리며, 동의 없이 결제되는 일은 없습니다.</p>
           {acc.admin && payOn && <p className="mt-1.5 text-xs text-[#8a99ad]">관리자 계정이라 아래에 시험용 결제 화면이 보입니다. 일반 회원에게는 보이지 않습니다.</p>}
         </div>
       )}
+
+      {acc.beta ? <BetaPerk until={acc.beta.until} className="mt-5" /> : !acc.admin && <BetaNotice className="mt-5" />}
 
       {st && (
         <div id="plan-now" className="mt-5 rounded-2xl border border-[rgba(34,211,238,0.35)] bg-[rgba(34,211,238,0.08)] px-5 py-4 text-sm leading-relaxed text-[#c8d3e0]">

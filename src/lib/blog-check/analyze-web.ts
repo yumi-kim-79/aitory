@@ -5,7 +5,7 @@ import { adminDb } from "@/lib/firebase-admin";
 import type { RssPost } from "@/lib/blog-check/rss";
 import { diagnoseBlog, ManualStats, quickTitleCheck, ScoredAvg } from "@/lib/blog-check/blog-score";
 import { runRules, summarize } from "@/lib/blog-check/rules";
-import { AXES, BLOG_B, RUBRIC_VERSION } from "@/lib/blog-check/rubric";
+import { AXES, BLOG_B, RUBRIC_VERSION, recencyWeight } from "@/lib/blog-check/rubric";
 import { kindForTopic } from "@/lib/blog-check/kinds";
 import { scopedDocs, scopedId } from "@/lib/blog-check/guard";
 import { buildFixes } from "@/lib/blog-check/fixes";
@@ -118,10 +118,13 @@ export async function analyzeWebBlog(ref: BlogRef, manualIn: ManualStats = {}, s
         : p.auto ? { total: p.auto.total, grade: p.auto.grade, findings: p.auto.findingCount, ai: false, axes: p.auto.axes, photos: p.auto.photos } : null,
     };
   });
-  const done = recent.filter((r) => r.post);
-  const ratio = (k: string) => done.reduce((sum, r) => sum + (r.post!.axes?.[k] || 0) / (AXES.find((a) => a.key === k)?.max || 1), 0) / done.length;
+  // 지금의 글솜씨를 보려는 평균이므로 최근 글을 더 크게 친다: 최신 10편은 3배, 그다음 10편은 2배, 나머지는 1배
+  const done = recent.map((r, i) => ({ ...r, w: recencyWeight(i) })).filter((r) => r.post);
+  const wSum = done.reduce((s, r) => s + r.w, 0);
+  const wAvg = (f: (r: (typeof done)[number]) => number) => done.reduce((s, r) => s + f(r) * r.w, 0) / wSum;
+  const ratio = (k: string) => wAvg((r) => (r.post!.axes?.[k] || 0) / (AXES.find((a) => a.key === k)?.max || 1));
   const scored: ScoredAvg | null = done.length
-    ? { count: done.length, total: done.reduce((a, r) => a + r.post!.total, 0) / done.length, experience: ratio("experience"), expertise: ratio("expertise"), readability: ratio("readability"), photos: done.reduce((a, r) => a + r.post!.photos, 0) / done.length }
+    ? { count: done.length, total: wAvg((r) => r.post!.total), experience: ratio("experience"), expertise: ratio("expertise"), readability: ratio("readability"), photos: wAvg((r) => r.post!.photos) }
     : null;
   const read = top.filter((p) => p.auto?.v === AUTO_V).map((p) => p.auto!);
   const avg = (f: (a: AutoScore) => number) => read.reduce((sum, a) => sum + f(a), 0) / read.length;

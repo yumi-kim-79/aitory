@@ -138,4 +138,4 @@ export const limitOf = (s: Pick<PlanState, "plan" | "source">, kind: QuotaKind):
 export const historyDaysOf = (s: Pick<PlanState, "plan" | "source">) => (s.source === "open" || s.source === "admin" ? null : HISTORY_DAYS[s.plan]);
 export const oldPostsOf = (s: Pick<PlanState, "plan" | "source">) => (s.source === "open" || s.source === "admin" ? null : OLD_POSTS[s.plan]);
 export const planLabel = (s: Pick<PlanState, "plan" | "source" | "daysLeft">) =>
-  s.source === "admin" ? "관리자" : s.source === "open" ? "공개 기간 · 전 기능 무료" : s.source === "trial" ? `프로 체험 ${s.daysLeft ?? 0}일 남음` : s.source === "beta" ? "베타 혜택 · 프로" : PLANS[s.plan].name;
+  s.source === "admin" ? "관리자" : s.source === "open" ? "공개 기간 · 전 기능 무료" : s.source === "trial" ? `프로 체험 ${s.daysLeft ?? 0}일 남음` : s.source === "beta" ? `베타 테스터 · ${PLANS[s.plan].name}` : PLANS[s.plan].name;

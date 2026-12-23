@@ -42,7 +42,7 @@ export const GUIDES: GuideArticle[] = [
     blocks: [
       { p: "최적화 지수는 글 한 편이 아니라 블로그 전체를 봅니다. 얼마나 오래, 얼마나 꾸준히 운영했고 읽는 사람이 얼마나 반응하는지를 네 항목으로 나눠 채점합니다." },
       { table: { head: ["항목", "배점", "보는 것"], rows: BLOG_A.axes.map((a) => [a.label, `${a.max}점`, ({ expertise: "운영 기간과 총 게시물 수", trust: "발행한 날의 비율, 글이 없던 가장 긴 기간, 제목이 겹치지 않는 정도", reach: "인기글 조회수(어림), 글당 댓글·공감, 이웃 수", fresh: "마지막 글을 올린 뒤 지난 날" } as Record<string, string>)[a.key]]) } },
-      { h: `전문성 (${BLOG_A.axes[0].max}점)` },
+      { h: `운영 이력 (${BLOG_A.axes[0].max}점)` },
       { list: [`운영 기간 ${BLOG_A.yearsMax}점: 첫 글을 올린 날부터 ${BLOG_A.fullYears}년이 지나면 만점입니다. 그 전에는 기간에 비례합니다.`, `총 게시물 수 ${BLOG_A.postsMax}점: ${BLOG_A.fullPosts.toLocaleString()}건이면 만점입니다. 3년 동안 하루 한 편을 쓴 분량입니다.`] },
       { p: "새로 시작한 블로그는 이 항목에서 점수가 낮게 나올 수밖에 없습니다. 고칠 수 있는 항목이 아니라 시간이 채워 주는 항목이니, 나머지 세 항목에 힘을 쓰는 편이 낫습니다." },
       { h: `신뢰성 (${BLOG_A.axes[1].max}점)` },
