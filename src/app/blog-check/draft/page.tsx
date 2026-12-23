@@ -11,6 +11,7 @@ import PlatformSelect, { SeoCard, useRememberedPlatform } from "@/components/blo
 import type { PlatformKey } from "@/lib/blog-check/platforms";
 import type { SeoCheck } from "@/lib/blog-check/seo-check";
 import { rememberSource } from "@/components/blog-check/my-blog";
+import { PasteButton, PostChips } from "@/components/blog-check/quick";
 
 interface Result {
   id: string; stage: "pre" | "post"; title: string; keyword: string; total: number; grade: string; ai: boolean;
@@ -26,6 +27,7 @@ const GRADE_ORDER = ["C", "C+", "B", "B+", "A"];
 const STEPS: [string, string][] = [["rules", "규칙 검사"], ["answers", "대표 답 수집"], ["scoring", "AI 채점"], ["saving", "저장"]];
 const axisLabel = (k: string) => AXES.find((a) => a.key === k)?.label || k;
 const norm = (s: string) => s.replace(/\s/g, "");
+const firstLine = (s: string) => (s.split("\n").map((l) => l.replace(/^#+\s*/, "").trim()).find((l) => l) || "").slice(0, 60);
 
 export default function DraftPage() {
   const api = useApi();
@@ -76,8 +78,11 @@ export default function DraftPage() {
   const run = async (useAi: boolean, over?: { title: string; url: string }) => {
     if (busy) return;
     // 글 주소로 진단할 때는 화면에 남아 있던 본문·사진 수를 쓰지 않고 그 글에서 새로 읽는다
-    const t = over?.title ?? title, u = over?.url ?? url, stg = over ? "post" : stage, b = over ? "" : body;
+    let t = over?.title ?? title;
+    const u = over?.url ?? url, stg = over ? "post" : stage, b = over ? "" : body;
     const byUrl = stg === "post" && !!u.trim() && !b.trim();
+    // 제목을 비워 두면 본문 첫 줄을 제목으로 본다(붙여넣기 한 번으로 채점할 수 있게)
+    if (!byUrl && !t.trim() && b.trim()) { t = firstLine(b); if (t) setTitle(t); }
     if (over && !u.trim()) { setError("글 주소를 넣어 주세요. 예: blog.naver.com/아이디/글번호, 이름.tistory.com/123"); return; }
     if (!byUrl && (!t.trim() || !b.trim())) { setError(stage === "post" ? "글 주소를 넣거나 제목과 본문을 넣어 주세요." : "제목과 본문을 넣어 주세요."); return; }
     setBusy(true); setError(""); setStep("rules"); setRw(null); setRwErr("");
@@ -157,23 +162,30 @@ export default function DraftPage() {
               <input id="d-url" className={inputCls} value={url} onChange={(e) => setUrl(e.target.value)} placeholder="blog.naver.com/아이디/글번호 또는 이름.tistory.com/123" inputMode="url" aria-describedby="d-url-help" />
               <button id="d-url-run" className={`${btnCls} flex-none`} disabled={busy}>주소로 진단</button>
             </div>
+            <div className="mt-2 space-y-2">
+              <PasteButton label="복사한 주소 붙여넣고 바로 진단" disabled={busy} onPaste={(t) => { const u = t.trim().split(/\s+/)[0]; setUrl(u); setFromBlog(true); run(false, { title: "", url: u }); }} />
+              <PostChips disabled={busy} onPick={(p) => { setUrl(p.url); setFromBlog(true); run(false, { title: p.title, url: p.url }); }} />
+            </div>
             <p id="d-url-help" className="mt-2 text-xs text-[#56657a]">제목, 본문, 사진 수를 글에서 자동으로 읽어 규칙 진단 결과를 바로 보여 줍니다. 네이버 블로그(모바일 주소, naver.me 짧은 주소 포함)와 티스토리, 워드프레스 글 주소를 넣을 수 있습니다. 전체 공개 글만 읽을 수 있습니다.</p>
           </form>
           <div className="space-y-3">
-            <label className="block text-xs text-[#8a99ad]">제목<input id="d-title" className={`${inputCls} mt-1`} value={title} onChange={(e) => setTitle(e.target.value)} /></label>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="block text-xs text-[#8a99ad]">목표 검색어 (선택)<input id="d-kw" className={`${inputCls} mt-1`} value={keyword} onChange={(e) => setKeyword(e.target.value)} /></label>
-              <label className="block text-xs text-[#8a99ad]">글 종류
-                <KindSelect id="d-kind" className="mt-1" value={kind} onChange={setKind} /></label>
-            </div>
+            <div className="text-xs text-[#8a99ad]"><span className="flex flex-wrap items-center justify-between gap-2"><label htmlFor="d-body">본문 <span className="text-[#56657a]">원고를 통째로 붙여넣으면 됩니다</span></label><span className="flex items-center gap-2">{body && <span className="tabular-nums text-[#c8d3e0]">{body.replace(/\s/g, "").length.toLocaleString()}자 (공백 제외)</span>}<PasteButton label="복사한 원고 붙여넣기" onPaste={(t) => { setBody(t); if (!title.trim()) setTitle(firstLine(t)); }} /></span></span>
+              <textarea id="d-body" rows={10} className={`${inputCls} mt-1`} value={body} onChange={(e) => setBody(e.target.value)} placeholder={stage === "post" ? "비워 두면 맨 위 글 주소에서 본문과 사진 수를 자동으로 읽어 옵니다." : "원고를 그대로 붙여넣으세요. 머리 메타, 기획 메모, 【이미지 N 붙여넣기】 같은 표시는 알아서 걸러 냅니다."} aria-label="본문" /></div>
+            <label className="block text-xs text-[#8a99ad]">제목 <span className="text-[#56657a]">비워 두면 본문 첫 줄을 제목으로 봅니다</span><input id="d-title" className={`${inputCls} mt-1`} value={title} onChange={(e) => setTitle(e.target.value)} /></label>
+            <label className="block text-xs text-[#8a99ad]">글 종류
+              <KindSelect id="d-kind" className="mt-1" value={kind} onChange={setKind} /></label>
             <p id="d-kind-hint" className="text-xs text-[#8a99ad]"><KindHint kind={kind} /></p>
-            <label className="block text-xs text-[#8a99ad]">글을 올리는 곳 (주소로 진단하면 자동으로 알아냅니다)
-              <PlatformSelect id="d-platform" className="mt-1" value={platform} onChange={setPlatform} /></label>
-            {stage === "post" && (
-              <label className="block text-xs text-[#8a99ad]">실제 올린 사진 수 (글 주소로 읽으면 자동으로 채워집니다)<input id="d-photos" type="number" min={0} className={`${inputCls} mt-1`} value={photos} onChange={(e) => setPhotos(e.target.value)} /></label>
-            )}
-            <label className="block text-xs text-[#8a99ad]"><span className="flex justify-between gap-2"><span>본문 (마크다운 또는 일반 텍스트)</span>{body && <span className="tabular-nums text-[#c8d3e0]">{body.replace(/\s/g, "").length.toLocaleString()}자 (공백 제외)</span>}</span>
-              <textarea id="d-body" rows={16} className={`${inputCls} mt-1`} value={body} onChange={(e) => setBody(e.target.value)} placeholder={stage === "post" ? "비워 두면 맨 위 글 주소에서 본문과 사진 수를 자동으로 읽어 옵니다." : "원고를 그대로 붙여넣으세요. 머리 메타, 기획 메모, 【이미지 N 붙여넣기】 같은 표시는 알아서 걸러 냅니다."} /></label>
+            <details id="d-more" className="rounded-xl bg-[#0f1620] px-3 py-2.5">
+              <summary className="cursor-pointer text-xs font-semibold text-[#c8d3e0]">선택 항목 열기 <span className="font-normal text-[#56657a]">목표 검색어, 올리는 곳{stage === "post" ? ", 사진 수" : ""} · 비워 둬도 됩니다</span></summary>
+              <div className="mt-3 space-y-3">
+                <label className="block text-xs text-[#8a99ad]">목표 검색어<input id="d-kw" className={`${inputCls} mt-1`} value={keyword} onChange={(e) => setKeyword(e.target.value)} /></label>
+                <label className="block text-xs text-[#8a99ad]">글을 올리는 곳 (주소로 진단하면 자동으로 알아냅니다)
+                  <PlatformSelect id="d-platform" className="mt-1" value={platform} onChange={setPlatform} /></label>
+                {stage === "post" && (
+                  <label className="block text-xs text-[#8a99ad]">실제 올린 사진 수 (글 주소로 읽으면 자동으로 채워집니다)<input id="d-photos" type="number" min={0} className={`${inputCls} mt-1`} value={photos} onChange={(e) => setPhotos(e.target.value)} /></label>
+                )}
+              </div>
+            </details>
           </div>
           <div className="mt-4 flex flex-wrap gap-2">
             <button type="button" className={btnCls} disabled={busy} onClick={() => run(true)}>{stage === "pre" ? "발행 전 채점" : "발행 후 채점"}</button>
@@ -192,7 +204,7 @@ export default function DraftPage() {
         <div className="space-y-5">
           {fromBlog && (
             <div className="rounded-2xl border border-[rgba(34,211,238,0.35)] bg-[rgba(34,211,238,0.08)] px-5 py-4 text-sm text-[#c8d3e0]">
-              <p><b className="text-[#eef4fb]">글 주소에서 읽어 온 글입니다.</b> {busy ? "본문을 읽어 진단하는 중입니다." : res ? (res.ai ? "AI 정밀 채점까지 마쳤습니다." : "본문을 읽어 규칙으로 진단한 결과입니다. AI 정밀 채점을 하면 문장마다 고친 예시와 제목 대안까지 나옵니다.") : "본문을 읽지 못했습니다. 주소를 확인하거나 왼쪽에 본문을 붙여넣고 채점해 주세요."}</p>
+              <p><b className="text-[#eef4fb]">{!busy && !res ? "글을 읽지 못했습니다." : "글 주소에서 읽어 온 글입니다."}</b> {busy ? "본문을 읽어 진단하는 중입니다." : res ? (res.ai ? "AI 정밀 채점까지 마쳤습니다." : "본문을 읽어 규칙으로 진단한 결과입니다. AI 정밀 채점을 하면 문장마다 고친 예시와 제목 대안까지 나옵니다.") : "본문을 읽지 못했습니다. 주소를 확인하거나 왼쪽에 본문을 붙여넣고 채점해 주세요."}</p>
               {res && !res.ai && !busy && <button type="button" className={`${btnCls} mt-3`} onClick={() => run(true)}>AI 정밀 채점 (10~30초)</button>}
             </div>
           )}
@@ -315,7 +327,7 @@ export default function DraftPage() {
       </div>
 
       <div className="mt-5 grid items-start gap-5 lg:grid-cols-2">
-        <Card title="블로그메이트 등급과 대조" right={<span className="text-xs text-[#8a99ad]">{cmp.length} / 30편</span>}>
+        {cmp.length > 0 && <Card title="블로그메이트 등급과 대조" right={<span className="text-xs text-[#8a99ad]">{cmp.length} / 30편</span>}>
           {cmp.length === 0 ? <Empty>채점 기록 표에서 블로그메이트 등급을 넣으면, 우리 점수와 순서가 얼마나 맞는지 여기에 나옵니다. 30편이 모이면 배점을 고칩니다.</Empty> : (
             <>
               <div className="grid grid-cols-3 gap-3 text-center">
@@ -326,7 +338,7 @@ export default function DraftPage() {
                 <ul className="mt-1 space-y-1.5 text-sm">{off.map((x) => <li key={x.id} className="flex justify-between gap-3"><span className="text-[#c8d3e0]">{x.title}</span><span className="flex-none text-[#8a99ad]">우리 <b className="text-[#eef4fb]">{x.grade}</b> · 블로그메이트 <b className="text-[#eef4fb]">{x.perf.bm}</b></span></li>)}</ul></>}
             </>
           )}
-        </Card>
+        </Card>}
         {usage && <Card title="사용량과 비용 (최근 30일)">
           {usage.days.length === 0 ? <Empty>AI 채점이나 키워드 조회를 하면 사용량이 여기에 쌓입니다.</Empty> : (
             <>

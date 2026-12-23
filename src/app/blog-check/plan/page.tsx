@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { C, Card, useAccess, PageHead } from "@/components/blog-check/ui";
 import { BillingPanel, PlanButton, useBilling } from "@/components/blog-check/Billing";
@@ -29,16 +30,28 @@ export default function PlanPage() {
   const bill = useBilling(!!acc.access);
   const paidPlan: Plan | null = st?.source === "paid" ? st.plan : null;
   const payOn = bill.ready && !!st && (st.paidMode || acc.admin);
+  // 카드 결제를 아직 열지 않은 동안(카드사 심사 중): 결제 없이 모든 기능을 무료로 쓴다고 맨 위에서 알린다
+  const [pubPaid, setPubPaid] = useState<boolean | null>(null);
+  useEffect(() => { fetch("/api/blog-check/plan/open").then((r) => r.json()).then((j) => setPubPaid(!!j.paidMode)).catch(() => {}); }, []);
+  const preLaunch = st ? !st.paidMode : pubPaid === false;
 
   return (
     <div>
       <PageHead title="요금제" desc="분석과 추천은 기간 제한 없이 무료입니다. 돈을 받는 것은 AI가 글을 채점하고 쓰고 이미지를 만드는 기능과 오래된 기록 보관뿐입니다. 가입할 때 요금제를 고르지 않아도 됩니다." />
 
+      {preLaunch && (
+        <div id="plan-prelaunch" role="status" className="mt-5 rounded-2xl border border-[rgba(52,211,153,0.4)] bg-[rgba(52,211,153,0.08)] px-5 py-4">
+          <p className="text-[15px] font-bold text-[#34d399]">지금은 모든 기능이 무료입니다</p>
+          <p className="mt-1.5 text-sm leading-relaxed text-[#c8d3e0]">카드 결제는 준비 중이라 아직 결제를 받지 않습니다. 결제가 열릴 때까지 아래 유료 기능도 그대로 무료로 쓸 수 있고, 카드 등록이나 신청은 필요 없습니다. 결제가 열리면 이 화면에서 먼저 알려 드리며, 동의 없이 결제되는 일은 없습니다.</p>
+          {acc.admin && payOn && <p className="mt-1.5 text-xs text-[#8a99ad]">관리자 계정이라 아래에 시험용 결제 화면이 보입니다. 일반 회원에게는 보이지 않습니다.</p>}
+        </div>
+      )}
+
       {st && (
         <div id="plan-now" className="mt-5 rounded-2xl border border-[rgba(34,211,238,0.35)] bg-[rgba(34,211,238,0.08)] px-5 py-4 text-sm leading-relaxed text-[#c8d3e0]">
           <p>지금 내 요금제: <b className="text-[#eef4fb]">{planLabel(st)}</b>
             {st.source === "trial" && ` · ${st.trialEnd}까지 프로의 모든 기능을 쓸 수 있습니다. 끝나면 결제 없이 무료 요금제로 바뀌고, 그동안 쌓인 기록은 지워지지 않습니다.`}
-            {st.source === "open" && " · 지금은 공개 기간이라 아래 유료 기능까지 모두 무료로 쓸 수 있습니다. 유료 결제를 시작하면 그날부터 14일 체험이 주어집니다."}
+            {st.source === "open" && " · 지금은 공개 기간이라 아래 유료 기능까지 모두 무료로 쓸 수 있습니다. 결제가 열리면 그날부터 14일 체험이 따로 주어집니다."}
             {st.source === "free" && st.trialUsed && " · 14일 체험이 끝났습니다. 분석과 추천은 계속 무료로 쓸 수 있습니다."}
             {(st.source === "paid" || st.source === "beta") && st.until && ` · ${st.until}까지`}
           </p>
@@ -79,11 +92,11 @@ export default function PlanPage() {
               ) : payOn ? (
                 <PlanButton plan={p} mine={paidPlan} bill={bill} color={COLOR[p]} />
               ) : open ? (
-                <p className="rounded-xl bg-[#0f1620] px-3.5 py-2.5 text-xs leading-relaxed text-[#8a99ad]">{p === "ultra" ? "체험 기간에는 프로 한도까지 쓸 수 있습니다. 고급 글 만들기와 울트라 한도는 신청한 뒤 적용됩니다(공개 기간에는 고급 글을 월 1건 써 볼 수 있습니다)." : user ? "공개 기간에는 이 요금제의 기능을 모두 무료로 쓸 수 있습니다." : `가입하면 ${TRIAL_DAYS}일 동안 이 요금제의 기능을 모두 써 볼 수 있습니다. 카드는 필요 없습니다.`}</p>
+                <p className="rounded-xl bg-[#0f1620] px-3.5 py-2.5 text-xs leading-relaxed text-[#8a99ad]">{p === "ultra" ? "체험 기간에는 프로 한도까지 쓸 수 있습니다. 고급 글 만들기와 울트라 한도는 신청한 뒤 적용됩니다(공개 기간에는 고급 글을 월 1건 써 볼 수 있습니다)." : user ? "지금은 결제 없이 이 요금제의 기능을 모두 무료로 쓸 수 있습니다. 카드 결제는 준비 중입니다." : `가입하면 ${TRIAL_DAYS}일 동안 이 요금제의 기능을 모두 써 볼 수 있습니다. 카드는 필요 없습니다.`}</p>
               ) : mine === p && st?.source === "paid" ? (
                 <p className="text-xs text-[#56657a]">{st.until}까지 사용 중입니다. 연장은 카카오톡 채널로 신청해 주세요.</p>
               ) : (
-                <a href={kakao} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl px-5 text-[15px] font-bold text-[#04141a]" style={{ background: COLOR[p] }}>{PLANS[p].name} 신청하기</a>
+                <p className="rounded-xl bg-[#0f1620] px-3.5 py-2.5 text-xs leading-relaxed text-[#8a99ad]">카드 결제는 준비 중입니다. 열리면 이 자리에서 바로 시작할 수 있습니다. 궁금한 점은 <a href={kakao} target="_blank" rel="noopener noreferrer" className="font-semibold text-[#22d3ee] underline">카카오톡 채널</a>로 물어봐 주세요.</p>
               )}
             </div>
           </section>
@@ -95,7 +108,7 @@ export default function PlanPage() {
           <li>가입할 때 요금제를 고르지 않습니다. 카드 등록도 없습니다.</li>
           <li>가입한 날부터 {TRIAL_DAYS}일 동안 프로의 모든 기능을 써 봅니다.</li>
           <li>{TRIAL_DAYS}일이 지나면 결제 없이 무료 요금제로 바뀝니다. 자동으로 결제되는 일은 없습니다.</li>
-          <li>{bill.ready ? "더 쓰고 싶을 때만 플러스, 프로, 울트라 가운데 골라 카드를 등록합니다. 매달 같은 날 자동으로 결제되고, 이 화면에서 언제든지 해지할 수 있습니다. 해지해도 결제한 기간 끝까지 씁니다." : "더 쓰고 싶을 때만 플러스, 프로, 울트라 가운데 골라 신청합니다. 매달 직접 결제하는 방식이라 원하지 않는 달은 넘어가면 됩니다."}</li>
+          <li>{bill.ready ? "더 쓰고 싶을 때만 플러스, 프로, 울트라 가운데 골라 카드를 등록합니다. 매달 같은 날 자동으로 결제되고, 이 화면에서 언제든지 해지할 수 있습니다. 해지해도 결제한 기간 끝까지 씁니다." : "카드 결제는 아직 준비 중입니다. 결제가 열리면 더 쓰고 싶을 때만 플러스, 프로, 울트라 가운데 골라 이 화면에서 시작할 수 있고, 그 전까지는 결제 없이 무료로 씁니다."}</li>
         </ol>
       </Card>
 

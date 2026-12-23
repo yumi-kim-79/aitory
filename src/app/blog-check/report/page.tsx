@@ -1,6 +1,7 @@
 "use client";
 
 import { BcLink as Link } from "@/components/blog-check/site";
+import { useAuth } from "@/contexts/AuthContext";
 import { useCallback, useEffect, useState } from "react";
 import { btnCls, btnGhostCls, C, Card, Empty, inputCls, useApi, PageHead, panelCls, Working } from "@/components/blog-check/ui";
 import { errBox, noteBox } from "@/components/blog-check/my-blog";
@@ -22,6 +23,9 @@ function DeltaStat({ label, d, href }: { label: string; d: Delta; href: string }
 
 export default function ReportPage() {
   const api = useApi();
+  // 받을 메일 주소는 가입한 메일을 미리 넣어 둔다
+  const { user } = useAuth();
+  const myEmail = (user as { email?: string } | null)?.email || "";
   const [report, setReport] = useState<WeeklyReport | null>(null);
   const [past, setPast] = useState<WeeklyReport[]>([]);
   const [prefs, setPrefs] = useState<Prefs>({});
@@ -38,11 +42,11 @@ export default function ReportPage() {
       const r = await api("/api/blog-check/report");
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || "리포트를 만들지 못했습니다.");
-      setReport(j.report); setPast(j.past || []); setPrefs(j.prefs || {}); setMailReady(!!j.mailReady); setEmail(j.prefs?.email || "");
+      setReport(j.report); setPast(j.past || []); setPrefs(j.prefs || {}); setMailReady(!!j.mailReady); setEmail(j.prefs?.email || myEmail);
       if (j.prefs?.blogId) setBlog(j.prefs.blogId);
       else { try { setBlog(JSON.parse(localStorage.getItem("blogcheck-blog") || "null")?.blog || ""); } catch { /* 무시 */ } }
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setBusy(""); }
-  }, [api]);
+  }, [api, myEmail]);
   useEffect(() => { load(); }, [load]);
 
   const save = async (patch: Record<string, unknown>, key: string, done: string) => {

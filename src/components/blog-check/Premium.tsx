@@ -1,5 +1,6 @@
 "use client";
 
+import { KeywordChips } from "@/components/blog-check/quick";
 import { useEffect, useRef, useState } from "react";
 import KindSelect, { useRememberedKind } from "@/components/blog-check/KindSelect";
 import { btnCls, btnGhostCls, C, Card, inputCls, QuotaLeft, useApi, Working } from "@/components/blog-check/ui";
@@ -237,6 +238,7 @@ export default function Premium({ keyword }: { keyword: string }) {
             <KindSelect id="premium-kind" className="md:!w-44" value={kind} onChange={setKind} />
             <button id="premium-memos" className={btnGhostCls + " !min-h-[44px]"} disabled={!!busy || !kw.trim()}>{busy === "memos" ? "예시 만드는 중 (10~20초)" : memos.length ? "메모 예시 다시 받기" : "1. 메모 예시 받기"}</button>
           </form>
+          <KeywordChips className="mt-2" label="검색어는 눌러서 넣기" onPick={(k) => { setKw(k); setMemos([]); }} />
 
           {memos.length > 0 && (
             <div id="premium-memo-list" className="mt-4">
