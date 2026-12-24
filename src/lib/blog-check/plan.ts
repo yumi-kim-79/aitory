@@ -18,9 +18,14 @@ export interface PlanDoc { email: string; plan?: Plan; until?: string; trialStar
 export async function resolvePlan(email: string, admin: boolean, now = Date.now()): Promise<PlanState> {
   const paid = paidMode();
   if (admin) return { plan: "pro", source: "admin", paidMode: paid };
-  if (!paid) return { plan: "pro", source: "open", paidMode: false };
   const today = kstDay(now);
   const id = planDocId(email);
+  if (!paid) {
+    // 공개 기간에도 베타 테스터인지는 본다(고급 글 만들기 건수가 다르다)
+    let beta = false;
+    try { const b = await adminDb.collection("blogcheck_beta").doc(id).get(); beta = b.exists && betaUntilOf(b.data() as { until?: string; addedAt?: string }) >= today; } catch { /* 못 읽으면 테스터가 아닌 것으로 둔다 */ }
+    return { plan: "pro", source: "open", paidMode: false, ...(beta ? { beta: true } : {}) };
+  }
   let doc: PlanDoc | undefined, betaUntil = "";
   try {
     const [p, b] = await Promise.all([adminDb.collection(PLAN_COL).doc(id).get(), adminDb.collection("blogcheck_beta").doc(id).get()]);
@@ -31,9 +36,9 @@ export async function resolvePlan(email: string, admin: boolean, now = Date.now(
     console.error("[blog-check] 요금제 확인 실패:", e instanceof Error ? e.message : e);
     return { plan: "free", source: "free", paidMode: true };
   }
-  if (doc?.plan && doc.plan !== "free" && doc.until && doc.until >= today) return { plan: doc.plan, source: "paid", paidMode: true, until: doc.until };
+  if (doc?.plan && doc.plan !== "free" && doc.until && doc.until >= today) return { plan: doc.plan, source: "paid", paidMode: true, until: doc.until, ...(betaUntil && betaUntil >= today ? { beta: true } : {}) };
   // 베타 테스터에게 약속한 유료 기능 이용권(기간 규칙은 beta.ts)
-  if (betaUntil && betaUntil >= today) return { plan: BETA_PLAN, source: "beta", paidMode: true, until: betaUntil };
+  if (betaUntil && betaUntil >= today) return { plan: BETA_PLAN, source: "beta", paidMode: true, until: betaUntil, beta: true };
   let start = doc?.trialStart ? Date.parse(doc.trialStart) : NaN;
   if (!isFinite(start)) {
     // 유료 결제를 연 뒤 처음 들어온 날부터 체험을 센다(그 전에 가입한 사람도 같다)

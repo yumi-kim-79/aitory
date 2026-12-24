@@ -2,6 +2,8 @@
 // 원칙: 네이버 검색·데이터랩 API 결과로 만드는 기능은 요금제와 상관없이 무료이고 한도도 같다(API 이용약관).
 //       돈을 받는 것은 AI가 채점하고 고쳐 쓰는 기능, 우리가 쌓은 기록의 보관 기간, 내려받기다.
 
+import { BETA_PREMIUM_PER_MONTH } from "./beta";
+
 export type Plan = "free" | "plus" | "pro" | "ultra";
 export const PLAN_ORDER: Plan[] = ["free", "plus", "pro", "ultra"];
 export const planAtLeast = (have: Plan, need: Plan) => PLAN_ORDER.indexOf(have) >= PLAN_ORDER.indexOf(need);
@@ -133,8 +135,14 @@ export interface PlanState {
   trialEnd?: string; daysLeft?: number;
   /** 체험을 이미 다 썼는지 */
   trialUsed?: boolean;
+  /** 베타 테스터 이용권이 살아 있는지(공개 기간·유료 요금제 중에도). 고급 글 만들기 건수를 따로 준다. */
+  beta?: boolean;
 }
-export const limitOf = (s: Pick<PlanState, "plan" | "source">, kind: QuotaKind): number => (s.source === "open" ? OPEN_LIMITS[kind] : QUOTA[kind].limits[s.plan]);
+export const limitOf = (s: Pick<PlanState, "plan" | "source" | "beta">, kind: QuotaKind): number => {
+  const base = s.source === "open" ? OPEN_LIMITS[kind] : QUOTA[kind].limits[s.plan];
+  // 베타 테스터는 요금제와 상관없이 고급 글 만들기를 정해 둔 건수만큼 쓴다
+  return kind === "premium" && (s.beta || s.source === "beta") ? Math.max(base, BETA_PREMIUM_PER_MONTH) : base;
+};
 export const historyDaysOf = (s: Pick<PlanState, "plan" | "source">) => (s.source === "open" || s.source === "admin" ? null : HISTORY_DAYS[s.plan]);
 export const oldPostsOf = (s: Pick<PlanState, "plan" | "source">) => (s.source === "open" || s.source === "admin" ? null : OLD_POSTS[s.plan]);
 export const planLabel = (s: Pick<PlanState, "plan" | "source" | "daysLeft">) =>

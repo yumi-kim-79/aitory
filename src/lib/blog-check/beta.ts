@@ -14,6 +14,8 @@ export const LAUNCH_DAY = "2027-02-01";
 /** 테스터에게 주는 이용권: 이 요금제의 기능을 이 개월 수만큼 */
 export const BETA_PLAN: Plan = "pro";
 export const BENEFIT_MONTHS = 3;
+/** 테스터에게만 따로 열어 주는 울트라의 "고급 글 만들기" 월 건수(테스트 기간과 이용권 기간 동안). 0이면 주지 않는다. 한 건 원가는 1,000원쯤. */
+export const BETA_PREMIUM_PER_MONTH = 3;
 /** true: 정식 오픈일부터 센다(그 전에는 누구나 무료라서). false: 명단에 넣은 날부터 센다. */
 export const BENEFIT_FROM_LAUNCH = true;
 

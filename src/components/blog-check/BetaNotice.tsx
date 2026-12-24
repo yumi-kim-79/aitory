@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BENEFIT_MONTHS, BETA_APPLY_FROM, BETA_APPLY_TO, BETA_CAP, BETA_PLAN, BETA_TEST_FROM, BETA_TEST_TO, LAUNCH_DAY, mdLabel, type BetaStatus } from "@/lib/blog-check/beta";
+import { BETA_PREMIUM_PER_MONTH, BENEFIT_MONTHS, BETA_APPLY_FROM, BETA_APPLY_TO, BETA_CAP, BETA_PLAN, BETA_TEST_FROM, BETA_TEST_TO, LAUNCH_DAY, mdLabel, type BetaStatus } from "@/lib/blog-check/beta";
 import { PLANS } from "@/lib/blog-check/plans";
 
 const KAKAO = process.env.NEXT_PUBLIC_BLOGCHECK_KAKAO_URL || "https://pf.kakao.com/_SqLmX/chat";
@@ -20,6 +20,7 @@ export function useBetaStatus(): BetaStatus | null {
 
 export const BETA_PERKS = [
   `유료 기능(${PLANS[BETA_PLAN].name} 요금제) ${BENEFIT_MONTHS}개월 이용권: 정식 오픈일인 ${mdLabel(LAUNCH_DAY)}부터 셉니다. 그 전에는 모든 기능이 무료입니다.`,
+  ...(BETA_PREMIUM_PER_MONTH > 0 ? [`테스터에게만 울트라 요금제의 고급 글 만들기를 월 ${BETA_PREMIUM_PER_MONTH}건 따로 드립니다(테스트 기간과 이용권 기간 동안).`] : []),
   "이용권이 끝나면 자동으로 결제되지 않고 무료 요금제로 바뀝니다. 카드 등록도 없습니다.",
   "이용권으로 쌓은 블로그 자료와 점수는 그대로 남습니다.",
   "후기 글은 조건이 아닙니다. 써 보고 불편한 점만 알려 주시면 됩니다.",
@@ -73,6 +74,7 @@ export function BetaPerk({ until, className = "" }: { until: string; className?:
       <ul className="mt-2 space-y-1.5 text-sm leading-relaxed text-[#c8d3e0]">
         <li>· {mdLabel(LAUNCH_DAY)} 정식 오픈 전까지는 모든 기능을 무료로 씁니다(테스트 기간 {mdLabel(BETA_TEST_FROM)} ~ {mdLabel(BETA_TEST_TO)}).</li>
         <li>· 정식 오픈 뒤에는 <b className="text-[#eef4fb]">{PLANS[BETA_PLAN].name} 요금제의 유료 기능을 {yLabel(until)}까지</b> 결제 없이 씁니다({BENEFIT_MONTHS}개월 이용권).</li>
+        {BETA_PREMIUM_PER_MONTH > 0 && <li>· 테스터에게만 울트라 요금제의 <b className="text-[#eef4fb]">고급 글 만들기를 월 {BETA_PREMIUM_PER_MONTH}건</b> 따로 드립니다. 지금부터 이용권이 끝나는 날까지 쓸 수 있고, 글쓰기 준비 화면 맨 아래에 있습니다.</li>}
         <li>· 이용권이 끝나면 자동으로 결제되지 않고 무료 요금제로 바뀝니다. 계속 쓰고 싶을 때만 이 화면에서 요금제를 고르면 됩니다.</li>
         <li>· 그동안 쌓인 블로그 자료와 점수는 지워지지 않습니다(무료 요금제에서는 일별 기록이 최근 30일까지 보입니다).</li>
         <li>· 불편한 점은 화면 오른쪽 아래 <b className="text-[#eef4fb]">의견 보내기</b>나 <a href={KAKAO} target="_blank" rel="noopener noreferrer" className="font-semibold text-[#22d3ee] underline">카카오톡 채널</a>로 알려 주세요. 후기 글은 조건이 아닙니다.</li>
